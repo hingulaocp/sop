@@ -102,7 +102,7 @@
     h += `<nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}</nav>`;
     if (["sop", "rec", "just"].includes(tab)) h += allDaysCard();
     if (tab === "sop") h += (isAll() ? monthCard(R) : "") + R.map(([D, r]) => sopCard(D, r)).join("");
-    else if (tab === "rec") h += (DATA.recon2 ? `<section class="card"><p><b>16.11–30.11.2026 (part 2)</b> is on its own page: <a href="recon-16-30.html">Trip Reconciliation 16–30.11.2026</a> (same password).</p></section>` : "") + reconCard(R);
+    else if (tab === "rec") h += (DATA.recon2 ? `<section class="card"><p><b>16.11–30.11.2026 (part 2)</b> is on its own page: <a href="recon-16-30.html">Trip Reconciliation 16–30.11.2026</a> (same password). The whole month, both parts: <a href="recon-month.html">Monthly summary</a>.</p></section>` : "") + reconCard(R);
     else if (tab === "just") h += R.map(([D, r]) => justCard(D, r)).join("");
     else if (tab === "over") h += overCard(R);
     else if (tab === "clu") h += clusterSummaryCard(R) + R.map(([D]) => clusterCard(D)).join("");

@@ -1,0 +1,97 @@
+/* Monthly summary (Aj 05.12.2026): the whole month in the contractor's format — part 1 (01–15.11, the Lead-wise SOP page's reconciliation:
+   final = the SOP Daily Report's final, GPS-haul lead + justified trips) and part 2 (16–30.11, recon2.js: portal lead, no odometer lead).
+   Same options as part 2: lead of no-GPS trips in part 2, and cutting off the 4-5 km slab (its trips counted in 3-4, both parts). */
+(function (root) {
+  "use strict";
+  const S = root.SOPCompute || (typeof require !== "undefined" ? require("./compute.js") : null);
+  const R2M = root.SOPRecon2 || (typeof require !== "undefined" ? require("./recon2.js") : null);
+  const sum = a => a.reduce((x, y) => x + y, 0), addA = (a, b) => a.map((v, i) => v + ((b && b[i]) || 0));
+  const dmy = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
+  const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function build(DATA, edits, mode, cut) {
+    const RSL = R2M.slabs(cut), z = () => RSL.map(() => 0), V = a => R2M.view(a, cut);
+    const tot = () => ({ des: z(), und: z(), rep: z(), fin: z(), vtsDays: 0 });
+    const P1 = tot(), P2 = tot(), rows = [];
+    const add = (T, x) => { T.rep = addA(T.rep, x.rep); if (x.des) { T.des = addA(T.des, x.des); T.und = addA(T.und, x.und); T.fin = addA(T.fin, x.fin); T.vtsDays++; } };
+    for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
+      const r = S.computeDay(D, S.editsFor(edits || {}, D.day)), bl = S.reconDay(D, r);
+      const x = bl ? { des: V(bl[3].des), und: V(bl[3].und), rep: V(bl[3].rep), fin: V(bl[3].fin) } : { des: null, und: null, rep: z(), fin: null };
+      add(P1, x); rows.push(Object.assign({ day: D.day, part: 1 }, x));
+    }
+    if (DATA.recon2) for (const d of R2M.days(DATA.recon2, mode, cut)) {
+      const b = d.blocks[3], x = { des: b.des, und: b.und, rep: b.rep, fin: b.fin };
+      add(P2, x); rows.push(Object.assign({ day: d.day, part: 2 }, x));
+    }
+    rows.forEach(x => { x.tot = x.des ? addA(x.des, x.und) : null; });
+    const M = { des: addA(P1.des, P2.des), und: addA(P1.und, P2.und), rep: addA(P1.rep, P2.rep), fin: addA(P1.fin, P2.fin) };
+    for (const T of [P1, P2, M]) T.tot = addA(T.des, T.und);
+    const first = rows.length ? rows[0].day : "", last = rows.length ? rows[rows.length - 1].day : "";
+    const title = first ? `${MON[+first.slice(5, 7) - 1]} ${first.slice(0, 4)}` : "";
+    return { RSL, rows, P1, P2, M, first, last, title, missing: rows.filter(x => !x.des).map(x => x.day), mode, cut };
+  }
+  const devPct = (rep, tot) => (tot ? Math.round((rep - tot) * 10000 / tot) / 100 : null);
+  const remarkDay = x => (!x.des ? "VTS Trip List not received yet" : sum(x.rep) === 0 ? "Strike — no trips reported" : "");
+  const LINES = [["A", "Designated", "des"], ["B", "Undesignated", "und"], ["C", "Total VTS trips (A + B)", "tot"], ["D", "Transporter reported", "rep"], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", "fin"]];
+  const note = B => `Part 1 (${dmy(B.rows[0].day)}–15.11): the Lead-wise SOP page's reconciliation — designated / undesignated on the portal's lead, final = the SOP Daily Report's final (GPS hauls on the haul's lead plus trips given on justification). Part 2 (16.11–${dmy(B.last)}): portal lead only (no odometer lead), final = designated + undesignated whole hauls + GPS hauls with no VTS trip + no-GPS trips in ${B.mode === "low" ? "0-1 km" : "the contractor's reported slab"}. Over 5 km in 4-5${B.cut ? "; 4-5 cut off — its trips counted in 3-4 (both parts)" : ""}. Slab: lower < lead ≤ upper.`;
+  // ---- page
+  function html(B, esc, fmt, signBlocks) {
+    const RSL = B.RSL, cell = v => `<td>${v === null || v === undefined ? "–" : fmt(v)}</td>`;
+    const lead = (title, T) => `<div class="tablewrap"><table><thead><tr><th class="l" colspan="${RSL.length + 2}">${esc(title)}</th></tr><tr><th class="l">Trips</th>${RSL.map(s => `<th>${s} km</th>`).join("")}<th>Total</th></tr></thead><tbody>${LINES.map(([k, lab, f]) =>
+      `<tr class="${f === "tot" || f === "fin" ? "tot" : ""}"><td class="l">${k} · ${lab}</td>${f ? T[f].map(cell).join("") + cell(sum(T[f])) : T.rep.map((v, i) => `<td>${devPct(v, T.tot[i]) === null ? "–" : devPct(v, T.tot[i]).toFixed(2)}</td>`).join("") + `<td>${devPct(sum(T.rep), sum(T.tot)) === null ? "–" : devPct(sum(T.rep), sum(T.tot)).toFixed(2)}</td>`}</tr>`).join("")}</tbody></table></div>`;
+    const S1 = T => [sum(T.des), sum(T.und), sum(T.tot), sum(T.rep), devPct(sum(T.rep), sum(T.tot)), sum(T.fin)];
+    const trow = (lab, a, cls, rem) => `<tr class="${cls || ""}"><td class="l">${lab}</td>${a.map((v, i) => (i === 4 ? `<td>${v === null ? "–" : v.toFixed(2)}</td>` : cell(v))).join("")}<td class="l note">${esc(rem || "")}</td></tr>`;
+    const dayTbl = `<div class="tablewrap"><table><thead><tr><th class="l">Date</th><th>VTS designated</th><th>VTS undesignated</th><th>Total VTS</th><th>Reported</th><th>% Deviation</th><th>Final accepted</th><th class="l">Remark</th></tr></thead><tbody>${B.rows.map((x, i) =>
+      (i && x.part !== B.rows[i - 1].part ? trow("Part 1 total", S1(B.P1), "tot") : "") + trow(dmy(x.day), x.des ? [sum(x.des), sum(x.und), sum(x.tot), sum(x.rep), devPct(sum(x.rep), sum(x.tot)), sum(x.fin)] : [null, null, null, sum(x.rep), null, null], "", remarkDay(x))).join("")}
+      ${trow("Part 2 total", S1(B.P2), "tot")}${trow("Month total", S1(B.M), "tot")}</tbody></table></div>`;
+    const sig = `<div class="sigs" style="margin-top:14px">${signBlocks.map(b => `<div class="sig"><div class="line">Signature · Name · Date</div><div class="role">${esc(b.role)}</div><div class="org">${esc(b.org)}</div></div>`).join("")}</div>`;
+    return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Monthly summary — ${esc(B.title)} (${dmy(B.first)} to ${dmy(B.last)})</h2>
+      <div class="row"><label>Lead of no-GPS trips (part 2) <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${B.mode === "crep" ? "selected" : ""}>Contractor's reported slab</option></select></label>
+      <label class="switch"><input type="checkbox" id="m-cut" ${B.cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
+      <button class="primary" id="b-dl-month">Download monthly summary (Excel)</button></div></div>
+      <p class="note">${esc(note(B))}</p>${B.missing.length ? `<p class="note"><b>VTS Trip List still to come for: ${B.missing.map(dmy).join(", ")}</b> — VTS and Final of those days are blank.</p>` : ""}</section>
+      <section class="card"><h2>Lead-wise</h2>${lead(`${B.title} — month total`, B.M)}<h3>By part</h3><div class="grid2">${lead(`Part 1 · ${dmy(B.first)} to 15.11`, B.P1)}${lead(`Part 2 · 16.11 to ${dmy(B.last)}`, B.P2)}</div></section>
+      <section class="card"><h2>Day-wise</h2>${dayTbl}${sig}</section>`;
+  }
+  // ---- Excel: one sheet, landscape, fit to one page wide
+  function workbook(ExcelJS, B, signBlocks) {
+    const wb = new ExcelJS.Workbook(); wb.created = new Date();
+    const ws = wb.addWorksheet("Monthly summary"), thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } };
+    const H = R2M.HEAD, RSL = B.RSL, nS = RSL.length, cR = 2 + nS + 1, L = c => ws.getColumn(c).letter;
+    ws.addRow([`${H.mine} · ${H.nit} · ${H.contractor}`]).font = { bold: true, size: 13 };
+    ws.addRow([`Trip Reconciliation — monthly summary, ${B.title} (${dmy(B.first)} to ${dmy(B.last)})`]).font = { bold: true };
+    const n = ws.addRow([note(B)]); ws.mergeCells(n.number, 1, n.number, 8); n.getCell(1).alignment = { wrapText: true, vertical: "top" }; n.height = 62;
+    const box = (r0, r1, c1, leftCols) => { for (let r = r0; r <= r1; r++) for (let c = 1; c <= c1; c++) { const x = ws.getCell(r, c); x.border = BOX; if (r === r0) { x.font = { bold: true }; x.fill = HF; } x.alignment = { horizontal: leftCols.includes(c) ? "left" : "center", vertical: "middle", wrapText: true }; } };
+    const leadBlock = (title, T) => {
+      ws.addRow([]); ws.addRow([title]).font = { bold: true };
+      const h = ws.addRow(["", "Trips", ...RSL.map(x => x + " km"), "Total"]).number, r0 = h + 1;
+      LINES.forEach(([k, lab, f], i) => { const r = ws.addRow([k, lab]); for (let j = 0; j <= nS; j++) { const c = 3 + j, col = L(c), x = r.getCell(c);
+        if (i === 4) x.value = { formula: `IFERROR(ROUND((${col}${r0 + 3}-${col}${r0 + 2})*100/${col}${r0 + 2},2),"-")` };
+        else if (i === 2) x.value = { formula: `${col}${r0}+${col}${r0 + 1}` };
+        else if (j === nS) x.value = { formula: `SUM(${L(3)}${r.number}:${L(2 + nS)}${r.number})` };
+        else x.value = T[f][j];
+        if (i === 2 || i === 5) x.font = { bold: true }; } });
+      box(h, h + 6, cR, [2]);
+    };
+    leadBlock(`Lead-wise — month total, ${dmy(B.first)} to ${dmy(B.last)}`, B.M);
+    leadBlock(`Lead-wise — part 1, ${dmy(B.first)} to 15.11`, B.P1);
+    leadBlock(`Lead-wise — part 2, 16.11 to ${dmy(B.last)}`, B.P2);
+    ws.addRow([]); ws.addRow(["Day-wise"]).font = { bold: true };
+    const h2 = ws.addRow(["Date", "VTS designated", "VTS undesignated", "Total VTS", "Reported", "% Deviation", "Final accepted", "Remark"]).number;
+    const partTot = (lab, a, b) => { const r = ws.addRow([lab]); ["B", "C", "D", "E", "G"].forEach(c => (r.getCell(c).value = { formula: `SUM(${c}${a}:${c}${b})` })); r.getCell("F").value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; r.font = { bold: true }; return r.number; };
+    let start = h2 + 1, p1 = null; const tots = [];
+    B.rows.forEach((x, i) => {
+      if (i && x.part !== B.rows[i - 1].part) { p1 = partTot("Part 1 total", start, ws.rowCount); tots.push(p1); start = ws.rowCount + 1; }
+      const r = ws.addRow([dmy(x.day), x.des ? sum(x.des) : null, x.des ? sum(x.und) : null, null, sum(x.rep), null, x.des ? sum(x.fin) : null, remarkDay(x)]);
+      if (x.des) { r.getCell(4).value = { formula: `B${r.number}+C${r.number}`, result: sum(x.tot) }; r.getCell(6).value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; }
+    });
+    tots.push(partTot(p1 ? "Part 2 total" : "Total", start, ws.rowCount));
+    if (tots.length > 1) { const r = ws.addRow(["Month total"]); ["B", "C", "D", "E", "G"].forEach(c => (r.getCell(c).value = { formula: tots.map(t => c + t).join("+") })); r.getCell("F").value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; r.font = { bold: true }; }
+    box(h2, ws.rowCount, 8, [8]);
+    R2M.signRows(ws, 8, signBlocks, [[1, 2], [3, 3], [4, 5], [6, 6], [7, 7], [8, 8]]);
+    [12, 36, 14, 14, 12, 12, 14, 34].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    ws.pageSetup = { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
+    return wb;
+  }
+  const api = { build, html, workbook };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPMonth = api;
+})(typeof self !== "undefined" ? self : this);

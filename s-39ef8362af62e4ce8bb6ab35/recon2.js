@@ -69,14 +69,66 @@
       <button class="primary" id="b-dl-rec2">Download part 2 (Excel)</button></div></div>
       <p class="note">Lead: the VTS portal's own figure (no odometer lead this period), slab lower &lt; lead ≤ upper, over 5 km counted in 4-5${cut ? " — 4-5 cut off: over 4 km counted in 3-4" : ""}. Shift by trip start. Final accepted = designated trips + undesignated trips that are whole hauls the VTS left undesignated + hauls on the GPS track with no VTS trip + reported trips of tippers with no GPS data (lead as chosen above). Undesignated trips that are part of a designated trip's haul, and short moves, are not added. Strike: no work reported on 16.11 B/C, 17.11, 18.11 A, 19.11 B/C, 20.11.</p>
       ${miss.length ? `<p class="note"><b>VTS Trip List still to come for: ${miss.join(", ")}</b> — VTS and Final rows of those days are blank.</p>` : ""}</section>`;
-    h += `<section class="card">${tbl(`Total ${dmy(R2.from)} to ${dmy(R2.to)}`, [period(R2, mode, cut)])}${sig}</section>`;
+    const DR = dayRows(R2, mode, cut), P = period(R2, mode, cut), PT = { des: sum(P.des || []), und: sum(P.und || []), tot: sum(P.tot || []), rep: sum(P.rep), fin: sum(P.fin || []) };
+    const sumTbl = `<div class="tablewrap"><table><thead><tr><th class="l">Date</th><th>VTS designated</th><th>VTS undesignated</th><th>Total VTS</th><th>Reported</th><th>% Deviation</th><th>Final accepted</th><th class="l">Remark</th></tr></thead><tbody>${DR.map(x =>
+      `<tr><td class="l">${dmy(x.day)}</td><td>${x.des === null ? "–" : fmt(x.des)}</td><td>${x.und === null ? "–" : fmt(x.und)}</td><td>${x.tot === null ? "–" : fmt(x.tot)}</td><td>${fmt(x.rep)}</td><td>${x.dev === null ? "–" : x.dev.toFixed(2)}</td><td>${x.fin === null ? "–" : fmt(x.fin)}</td><td class="l note">${x.des === null ? "VTS Trip List not received yet" : x.rep === 0 ? "Strike — no trips reported" : ""}</td></tr>`).join("")}
+      <tr class="tot"><td class="l">Total</td><td>${fmt(PT.des)}</td><td>${fmt(PT.und)}</td><td>${fmt(PT.tot)}</td><td>${fmt(PT.rep)}</td><td>${PT.tot ? ((PT.rep - PT.tot) * 100 / PT.tot).toFixed(2) : "–"}</td><td>${fmt(PT.fin)}</td><td></td></tr></tbody></table></div>`;
+    h += `<section class="card"><h2>Period summary ${dmy(R2.from)} to ${dmy(R2.to)}</h2>${tbl(`Lead-wise, ${dmy(R2.from)} to ${dmy(R2.to)}`, [P])}<h3>Day-wise</h3>${sumTbl}${sig}</section>`;
     for (const d of D) h += `<section class="card">${tbl(dmy(d.day), d.blocks)}${sig}</section>`;
     return h;
+  }
+  // ---- signature rows: six blocks on fixed column groups (A-B, C-D, E-F, G-H, I…before Remarks, Remarks), text wrapped (Aj 05.12: was cut off)
+  function signRows(ws, cR, blocks, groups) {
+    ws.addRow([]); ws.addRow([]); const r = ws.rowCount + 1;
+    const G = groups || [[1, 2], [3, 4], [5, 6], [7, 8], [9, cR - 1], [cR, cR]];
+    blocks.slice(0, G.length).forEach((b, k) => { const [c0, c1] = G[k];
+      [["Signature", false], ["Name:", false], [b.role, true], [b.org, true], ["Date:", false]].forEach(([t, bold], i) => {
+        if (c1 > c0) ws.mergeCells(r + i, c0, r + i, c1); const x = ws.getCell(r + i, c0); x.value = t; x.font = { bold };
+        x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (i === 0) for (let c = c0; c <= c1; c++) ws.getCell(r, c).border = { top: { style: "thin" } }; }); });
+    ws.getRow(r).height = 36; ws.getRow(r + 2).height = 30; ws.getRow(r + 3).height = 18;
+    for (let i = 0; i < 4; i++) ws.addRow([]); ws.getRow(ws.rowCount).addPageBreak();
+  }
+  // ---- day-wise summary of the period (page and Excel): one row per date, totals over the slabs
+  function dayRows(R2, mode, cut) {
+    return days(R2, mode, cut).map(d => { const b = d.blocks[3]; const T = a => (a ? sum(a) : null);
+      return { day: d.day, des: T(b.des), und: T(b.und), tot: T(b.tot), rep: sum(b.rep), fin: T(b.fin), dev: b.has && T(b.tot) ? Math.round((sum(b.rep) - T(b.tot)) * 10000 / T(b.tot)) / 100 : null }; });
+  }
+  function summarySheet(wb, R2, mode, cut, signBlocks) {
+    const ws = wb.addWorksheet("Period summary"), thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } };
+    const P = period(R2, mode, cut), nS = RSL.length, cR = 2 + nS + 1;
+    ws.addRow([`${HEAD.mine} · ${HEAD.nit} · ${HEAD.contractor}`]).font = { bold: true, size: 13 };
+    ws.addRow([`Trip Reconciliation — period summary ${dmy(R2.from)} to ${dmy(R2.to)}`]).font = { bold: true };
+    ws.addRow([`Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "low" ? "0-1 km" : "contractor's reported slab"}.`]);
+    ws.addRow([]);
+    const h1 = ws.addRow(["", "Trips", ...RSL.map(x => x + " km"), "Total"]).number;
+    const rows = [["A", "Designated", P.des], ["B", "Undesignated", P.und], ["C", "Total VTS trips (A + B)", P.tot], ["D", "Transporter reported", P.rep], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", P.fin]];
+    const r0 = h1 + 1;
+    rows.forEach(([k, lab, v], i) => { const r = ws.addRow([k, lab]); for (let j = 0; j <= nS; j++) { const c = 3 + j, col = ws.getColumn(c).letter, cell = r.getCell(c);
+        if (i === 4) cell.value = { formula: `IFERROR(ROUND((${col}${r0 + 3}-${col}${r0 + 2})*100/${col}${r0 + 2},2),"-")` };
+        else if (i === 2) cell.value = { formula: `${col}${r0}+${col}${r0 + 1}` };
+        else if (j === nS) cell.value = { formula: `SUM(${ws.getColumn(3).letter}${r.number}:${ws.getColumn(2 + nS).letter}${r.number})` };
+        else cell.value = v ? v[j] : null;
+        if (i === 2 || i === 5) cell.font = { bold: true }; } });
+    for (let r = h1; r <= h1 + 6; r++) for (let c = 1; c <= cR; c++) { const x = ws.getCell(r, c); x.border = BOX; if (r === h1) { x.font = { bold: true }; x.fill = HF; } x.alignment = { horizontal: c === 2 ? "left" : "center", vertical: "middle", wrapText: true }; }
+    ws.addRow([]); ws.addRow(["Day-wise"]).font = { bold: true };
+    const h2 = ws.addRow(["Date", "VTS designated", "VTS undesignated", "Total VTS", "Reported", "% Deviation", "Final accepted", "Remark"]).number;
+    const D = dayRows(R2, mode, cut), first = h2 + 1;
+    D.forEach(x => { const r = ws.addRow([dmy(x.day), x.des, x.und, null, x.rep, null, x.fin, x.des === null ? "VTS Trip List not received yet" : x.rep === 0 ? "Strike — no trips reported" : ""]);
+      r.getCell(4).value = x.des === null ? null : { formula: `B${r.number}+C${r.number}`, result: x.tot };
+      r.getCell(6).value = x.des === null ? null : { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; });
+    const t = ws.addRow(["Total", ...["B", "C", "D", "E"].map(c => ({ formula: `SUM(${c}${first}:${c}${first + D.length - 1})` })), { formula: `IFERROR(ROUND((E${first + D.length}-D${first + D.length})*100/D${first + D.length},2),"-")` }, { formula: `SUM(G${first}:G${first + D.length - 1})` }]);
+    t.font = { bold: true };
+    for (let r = h2; r <= t.number; r++) for (let c = 1; c <= 8; c++) { const x = ws.getCell(r, c); x.border = BOX; if (r === h2) { x.font = { bold: true }; x.fill = HF; } x.alignment = { horizontal: c === 8 ? "left" : "center", vertical: "middle", wrapText: true }; }
+    signRows(ws, 8, signBlocks, [[1, 1], [2, 2], [3, 4], [5, 6], [7, 7], [8, 8]]);
+    [12, 36, 14, 14, 12, 12, 14, 34].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 1 };   // summary and its signatures on one page
+    return ws;
   }
   // ---- Excel (the Uniform Reconciliation Format: one sheet, a block of six rows per shift / day / period, signatures after each date)
   function workbook(ExcelJS, R2, mode, cut, signBlocks) {
     RSL = slabs(cut);
     const wb = new ExcelJS.Workbook(); wb.created = new Date();
+    const SUM = summarySheet(wb, R2, mode, cut, signBlocks);
     const ws = wb.addWorksheet("Trip Reconciliation"); const nS = RSL.length, cS = 7, cR = cS + nS;
     const thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } };
     ws.addRow(["Name of the Mine", "NIT-No. ", "Contractor/ Transporter", "Date/Shift", null, "Trips", "Lead Distance (in Km)", ...Array(nS - 1).fill(null), "Remarks"]);
@@ -97,17 +149,15 @@
       [HEAD.mine, HEAD.nit, HEAD.contractor, dateTxt].forEach((v, i) => (ws.getCell(r0, i + 1).value = v)); ws.getCell(r0, cR).value = remark(b);
       [1, 2, 3, 4, cR].forEach(c => { ws.mergeCells(r0, c, r0 + 5, c); ws.getCell(r0, c).alignment = { vertical: "middle", horizontal: c === cR ? "left" : "center", wrapText: true }; });
     };
-    const sign = () => { ws.addRow([]); ws.addRow([]); const r = ws.rowCount + 1, w = Math.max(1, Math.floor(cR / signBlocks.length));
-      signBlocks.forEach((b, k) => { const c0 = 1 + k * w, c1 = c0 + w - 1; [["Signature", false], ["Name: ______________", false], [b.role, true], [b.org, true], ["Date: __________", false]].forEach(([t, bold], i) => {
-        if (c1 > c0) ws.mergeCells(r + i, c0, r + i, c1); const x = ws.getCell(r + i, c0); x.value = t; x.font = { bold }; x.alignment = { horizontal: "center" }; }); });
-      ws.addRow([]); ws.addRow([]); ws.addRow([]); ws.addRow([]); ws.addRow([]); ws.getRow(ws.rowCount).addPageBreak(); };
+    const sign = () => signRows(ws, cR, signBlocks);
     for (const d of days(R2, mode, cut)) { for (const b of d.blocks) put(`${dmy(d.day)}\n${b.label}`, b); sign(); }
     put(`${dmy(R2.from)} to ${dmy(R2.to)}\nPeriod total`, period(R2, mode, cut)); sign();
-    [18, 10, 20, 14, 4, 34].forEach((w, i) => (ws.getColumn(i + 1).width = w)); for (let i = 0; i < nS; i++) ws.getColumn(cS + i).width = 9; ws.getColumn(cR).width = 60;
+    void SUM;
+    [18, 10, 20, 14, 4, 52].forEach((w, i) => (ws.getColumn(i + 1).width = w)); for (let i = 0; i < nS; i++) ws.getColumn(cS + i).width = 9; ws.getColumn(cR).width = 70;
     ws.views = [{ state: "frozen", ySplit: 2, xSplit: 6 }];
     ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:2" };
     return wb;
   }
-  const api = { RSL5, slabs, days, period, remark, html, workbook };
+  const api = { RSL5, HEAD, slabs, view, dayRows, days, period, remark, html, workbook, signRows };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPRecon2 = api;
 })(typeof self !== "undefined" ? self : this);
