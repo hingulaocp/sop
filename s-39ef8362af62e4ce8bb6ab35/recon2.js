@@ -104,9 +104,10 @@
     const rows = [["A", "Designated", P.des], ["B", "Undesignated", P.und], ["C", "Total VTS trips (A + B)", P.tot], ["D", "Transporter reported", P.rep], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", P.fin]];
     const r0 = h1 + 1;
     rows.forEach(([k, lab, v], i) => { const r = ws.addRow([k, lab]); for (let j = 0; j <= nS; j++) { const c = 3 + j, col = ws.getColumn(c).letter, cell = r.getCell(c);
-        if (i === 4) cell.value = { formula: `IFERROR(ROUND((${col}${r0 + 3}-${col}${r0 + 2})*100/${col}${r0 + 2},2),"-")` };
-        else if (i === 2) cell.value = { formula: `${col}${r0}+${col}${r0 + 1}` };
-        else if (j === nS) cell.value = { formula: `SUM(${ws.getColumn(3).letter}${r.number}:${ws.getColumn(2 + nS).letter}${r.number})` };
+        const tv = a => (a ? (j === nS ? sum(a) : a[j]) : null);   // cached results, so viewers that do not recalculate show the figures
+        if (i === 4) { const d = P.has ? dev(tv(P.rep), tv(P.tot)) : null; cell.value = { formula: `IFERROR(ROUND((${col}${r0 + 3}-${col}${r0 + 2})*100/${col}${r0 + 2},2),"-")`, result: d === null ? "-" : d }; }
+        else if (i === 2) cell.value = { formula: `${col}${r0}+${col}${r0 + 1}`, result: tv(P.tot) };
+        else if (j === nS) cell.value = { formula: `SUM(${ws.getColumn(3).letter}${r.number}:${ws.getColumn(2 + nS).letter}${r.number})`, result: tv(v) };
         else cell.value = v ? v[j] : null;
         if (i === 2 || i === 5) cell.font = { bold: true }; } });
     for (let r = h1; r <= h1 + 6; r++) for (let c = 1; c <= cR; c++) { const x = ws.getCell(r, c); x.border = BOX; if (r === h1) { x.font = { bold: true }; x.fill = HF; } x.alignment = { horizontal: c === 2 ? "left" : "center", vertical: "middle", wrapText: true }; }
@@ -115,8 +116,9 @@
     const D = dayRows(R2, mode, cut), first = h2 + 1;
     D.forEach(x => { const r = ws.addRow([dmy(x.day), x.des, x.und, null, x.rep, null, x.fin, x.des === null ? "VTS Trip List not received yet" : x.rep === 0 ? "Strike — no trips reported" : ""]);
       r.getCell(4).value = x.des === null ? null : { formula: `B${r.number}+C${r.number}`, result: x.tot };
-      r.getCell(6).value = x.des === null ? null : { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; });
-    const t = ws.addRow(["Total", ...["B", "C", "D", "E"].map(c => ({ formula: `SUM(${c}${first}:${c}${first + D.length - 1})` })), { formula: `IFERROR(ROUND((E${first + D.length}-D${first + D.length})*100/D${first + D.length},2),"-")` }, { formula: `SUM(G${first}:G${first + D.length - 1})` }]);
+      r.getCell(6).value = x.des === null ? null : { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")`, result: x.dev === null ? "-" : x.dev }; });
+    const ST = k => sum(D.map(x => x[k] || 0)), dT = dev(ST("rep"), ST("tot"));
+    const t = ws.addRow(["Total", ...["B", "C", "D", "E"].map((c, i) => ({ formula: `SUM(${c}${first}:${c}${first + D.length - 1})`, result: ST(["des", "und", "tot", "rep"][i]) })), { formula: `IFERROR(ROUND((E${first + D.length}-D${first + D.length})*100/D${first + D.length},2),"-")`, result: dT === null ? "-" : dT }, { formula: `SUM(G${first}:G${first + D.length - 1})`, result: ST("fin") }]);
     t.font = { bold: true };
     for (let r = h2; r <= t.number; r++) for (let c = 1; c <= 8; c++) { const x = ws.getCell(r, c); x.border = BOX; if (r === h2) { x.font = { bold: true }; x.fill = HF; } x.alignment = { horizontal: c === 8 ? "left" : "center", vertical: "middle", wrapText: true }; }
     signRows(ws, 8, signBlocks, [[1, 1], [2, 2], [3, 4], [5, 6], [7, 7], [8, 8]]);
@@ -127,7 +129,7 @@
   // ---- Excel (the Uniform Reconciliation Format: one sheet, a block of six rows per shift / day / period, signatures after each date)
   function workbook(ExcelJS, R2, mode, cut, signBlocks) {
     RSL = slabs(cut);
-    const wb = new ExcelJS.Workbook(); wb.created = new Date();
+    const wb = new ExcelJS.Workbook(); wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
     const SUM = summarySheet(wb, R2, mode, cut, signBlocks);
     const ws = wb.addWorksheet("Trip Reconciliation"); const nS = RSL.length, cS = 7, cR = cS + nS;
     const thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } };

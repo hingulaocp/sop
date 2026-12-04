@@ -54,7 +54,7 @@
   }
   // ---- Excel: one sheet, landscape, fit to one page wide
   function workbook(ExcelJS, B, signBlocks) {
-    const wb = new ExcelJS.Workbook(); wb.created = new Date();
+    const wb = new ExcelJS.Workbook(); wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
     const ws = wb.addWorksheet("Monthly summary"), thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } };
     const H = R2M.HEAD, RSL = B.RSL, nS = RSL.length, cR = 2 + nS + 1, L = c => ws.getColumn(c).letter;
     ws.addRow([`${H.mine} · ${H.nit} · ${H.contractor}`]).font = { bold: true, size: 13 };
@@ -65,9 +65,10 @@
       ws.addRow([]); ws.addRow([title]).font = { bold: true };
       const h = ws.addRow(["", "Trips", ...RSL.map(x => x + " km"), "Total"]).number, r0 = h + 1;
       LINES.forEach(([k, lab, f], i) => { const r = ws.addRow([k, lab]); for (let j = 0; j <= nS; j++) { const c = 3 + j, col = L(c), x = r.getCell(c);
-        if (i === 4) x.value = { formula: `IFERROR(ROUND((${col}${r0 + 3}-${col}${r0 + 2})*100/${col}${r0 + 2},2),"-")` };
-        else if (i === 2) x.value = { formula: `${col}${r0}+${col}${r0 + 1}` };
-        else if (j === nS) x.value = { formula: `SUM(${L(3)}${r.number}:${L(2 + nS)}${r.number})` };
+        const tv = a => (j === nS ? sum(a) : a[j]), d = devPct(tv(T.rep), tv(T.tot));   // cached results for viewers that do not recalculate
+        if (i === 4) x.value = { formula: `IFERROR(ROUND((${col}${r0 + 3}-${col}${r0 + 2})*100/${col}${r0 + 2},2),"-")`, result: d === null ? "-" : d };
+        else if (i === 2) x.value = { formula: `${col}${r0}+${col}${r0 + 1}`, result: tv(T.tot) };
+        else if (j === nS) x.value = { formula: `SUM(${L(3)}${r.number}:${L(2 + nS)}${r.number})`, result: tv(T[f]) };
         else x.value = T[f][j];
         if (i === 2 || i === 5) x.font = { bold: true }; } });
       box(h, h + 6, cR, [2]);
@@ -77,15 +78,17 @@
     leadBlock(`Lead-wise — part 2, 16.11 to ${dmy(B.last)}`, B.P2);
     ws.addRow([]); ws.addRow(["Day-wise"]).font = { bold: true };
     const h2 = ws.addRow(["Date", "VTS designated", "VTS undesignated", "Total VTS", "Reported", "% Deviation", "Final accepted", "Remark"]).number;
-    const partTot = (lab, a, b) => { const r = ws.addRow([lab]); ["B", "C", "D", "E", "G"].forEach(c => (r.getCell(c).value = { formula: `SUM(${c}${a}:${c}${b})` })); r.getCell("F").value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; r.font = { bold: true }; return r.number; };
+    const KS = { B: "des", C: "und", D: "tot", E: "rep", G: "fin" };
+    const totRow = (lab, T, f) => { const r = ws.addRow([lab]); for (const c in KS) r.getCell(c).value = { formula: f(c), result: sum(T[KS[c]]) }; const d = devPct(sum(T.rep), sum(T.tot)); r.getCell("F").value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")`, result: d === null ? "-" : d }; r.font = { bold: true }; return r.number; };
+    const partTot = (lab, a, b) => totRow(lab, lab.startsWith("Part 1") ? B.P1 : lab.startsWith("Part 2") ? B.P2 : B.M, c => `SUM(${c}${a}:${c}${b})`);
     let start = h2 + 1, p1 = null; const tots = [];
     B.rows.forEach((x, i) => {
       if (i && x.part !== B.rows[i - 1].part) { p1 = partTot("Part 1 total", start, ws.rowCount); tots.push(p1); start = ws.rowCount + 1; }
       const r = ws.addRow([dmy(x.day), x.des ? sum(x.des) : null, x.des ? sum(x.und) : null, null, sum(x.rep), null, x.des ? sum(x.fin) : null, remarkDay(x)]);
-      if (x.des) { r.getCell(4).value = { formula: `B${r.number}+C${r.number}`, result: sum(x.tot) }; r.getCell(6).value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; }
+      if (x.des) { const d = devPct(sum(x.rep), sum(x.tot)); r.getCell(4).value = { formula: `B${r.number}+C${r.number}`, result: sum(x.tot) }; r.getCell(6).value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")`, result: d === null ? "-" : d }; }
     });
     tots.push(partTot(p1 ? "Part 2 total" : "Total", start, ws.rowCount));
-    if (tots.length > 1) { const r = ws.addRow(["Month total"]); ["B", "C", "D", "E", "G"].forEach(c => (r.getCell(c).value = { formula: tots.map(t => c + t).join("+") })); r.getCell("F").value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")` }; r.font = { bold: true }; }
+    if (tots.length > 1) totRow("Month total", B.M, c => tots.map(t => c + t).join("+"));
     box(h2, ws.rowCount, 8, [8]);
     R2M.signRows(ws, 8, signBlocks, [[1, 2], [3, 3], [4, 5], [6, 6], [7, 7], [8, 8]]);
     [12, 36, 14, 14, 12, 12, 14, 34].forEach((w, i) => (ws.getColumn(i + 1).width = w));
