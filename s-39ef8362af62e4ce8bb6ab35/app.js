@@ -98,12 +98,11 @@
       h += `<a href="#d-${D.day}" aria-current="${!isAll() && days[0].day === D.day}"><b>${short(D.day)}${ed ? ' <span class="pill edit" title="changed on this page">edited</span>' : ""}</b><small>${fmt(r.Atot.final)} final · ${fmt(r.Atot.diff)} short</small></a>`;
     }
     h += `</nav>`;
-    const tabs = [["sop", "SOP Daily Report"], ["rec", "Reconciliation"], ...(DATA.recon2 ? [["rec2", "Reconciliation 16–30.11"]] : []), ["just", "Justification Register"], ["over", "Over-reporting"], ["clu", "Clusters"], ["trips", "Trips"], ["tw", "Tipper-wise"], ["rev", "For review"], ["nc", "Not counted"], ["sign", "Signatures"], ["chg", `Changes${nChanges ? " (" + nChanges + ")" : ""}`]];
+    const tabs = [["sop", "SOP Daily Report"], ["rec", "Reconciliation"], ["just", "Justification Register"], ["over", "Over-reporting"], ["clu", "Clusters"], ["trips", "Trips"], ["tw", "Tipper-wise"], ["rev", "For review"], ["nc", "Not counted"], ["sign", "Signatures"], ["chg", `Changes${nChanges ? " (" + nChanges + ")" : ""}`]];
     h += `<nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}</nav>`;
     if (["sop", "rec", "just"].includes(tab)) h += allDaysCard();
     if (tab === "sop") h += (isAll() ? monthCard(R) : "") + R.map(([D, r]) => sopCard(D, r)).join("");
-    else if (tab === "rec") h += reconCard(R);
-    else if (tab === "rec2") h += window.SOPRecon2.html(DATA.recon2, r2mode, esc, fmt, X.reconSign(E));
+    else if (tab === "rec") h += (DATA.recon2 ? `<section class="card"><p><b>16.11–30.11.2026 (part 2)</b> is on its own page: <a href="recon-16-30.html">Trip Reconciliation 16–30.11.2026</a> (same password).</p></section>` : "") + reconCard(R);
     else if (tab === "just") h += R.map(([D, r]) => justCard(D, r)).join("");
     else if (tab === "over") h += overCard(R);
     else if (tab === "clu") h += clusterSummaryCard(R) + R.map(([D]) => clusterCard(D)).join("");
