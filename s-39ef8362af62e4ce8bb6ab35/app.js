@@ -52,6 +52,7 @@
   // ---------- state
   let E = { v: 1, sign: { show: true, blocks: X.DEFAULT_SIGN.map(b => ({ ...b })) }, days: {}, log: [] };
   let saved = JSON.stringify(E);
+  let r2mode = "low";   // Reconciliation part 2 (16–30.11): lead of no-GPS trips, "low" (0-1 km) or "crep" (contractor's slab)
   let showGps = false;   // Reconciliation tab: GPS hauls row (internal, hidden before sending)
   let tab = "sop", page = 0, filt = { q: "", shift: "", slab: "", edited: false };
   let caps = { artifact: null, downloads: null }, readOnly = false, busy = false, lastCopy = "";
@@ -97,11 +98,12 @@
       h += `<a href="#d-${D.day}" aria-current="${!isAll() && days[0].day === D.day}"><b>${short(D.day)}${ed ? ' <span class="pill edit" title="changed on this page">edited</span>' : ""}</b><small>${fmt(r.Atot.final)} final · ${fmt(r.Atot.diff)} short</small></a>`;
     }
     h += `</nav>`;
-    const tabs = [["sop", "SOP Daily Report"], ["rec", "Reconciliation"], ["just", "Justification Register"], ["over", "Over-reporting"], ["clu", "Clusters"], ["trips", "Trips"], ["tw", "Tipper-wise"], ["rev", "For review"], ["nc", "Not counted"], ["sign", "Signatures"], ["chg", `Changes${nChanges ? " (" + nChanges + ")" : ""}`]];
+    const tabs = [["sop", "SOP Daily Report"], ["rec", "Reconciliation"], ...(DATA.recon2 ? [["rec2", "Reconciliation 16–30.11"]] : []), ["just", "Justification Register"], ["over", "Over-reporting"], ["clu", "Clusters"], ["trips", "Trips"], ["tw", "Tipper-wise"], ["rev", "For review"], ["nc", "Not counted"], ["sign", "Signatures"], ["chg", `Changes${nChanges ? " (" + nChanges + ")" : ""}`]];
     h += `<nav class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}</nav>`;
     if (["sop", "rec", "just"].includes(tab)) h += allDaysCard();
     if (tab === "sop") h += (isAll() ? monthCard(R) : "") + R.map(([D, r]) => sopCard(D, r)).join("");
     else if (tab === "rec") h += reconCard(R);
+    else if (tab === "rec2") h += window.SOPRecon2.html(DATA.recon2, r2mode, esc, fmt, X.reconSign(E));
     else if (tab === "just") h += R.map(([D, r]) => justCard(D, r)).join("");
     else if (tab === "over") h += overCard(R);
     else if (tab === "clu") h += clusterSummaryCard(R) + R.map(([D]) => clusterCard(D)).join("");
@@ -369,8 +371,22 @@
     document.getElementById("b-copy").addEventListener("click", copy);
   }
   function bindRecon() {
+    const m2 = document.getElementById("r2-mode"); if (m2) m2.addEventListener("change", () => { r2mode = m2.value; render(); });
+    const b2 = document.getElementById("b-dl-rec2"); if (b2) b2.addEventListener("click", downloadRecon2);
     const g = document.getElementById("rec-gps"); if (g) g.addEventListener("change", () => { showGps = g.checked; render(); });
     const b = document.getElementById("b-dl-rec"); if (b) b.addEventListener("click", downloadRecon);
+  }
+  async function downloadRecon2() {   // part 2, 16–30.11.2026 (recon2.js)
+    if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
+    try {
+      const R2 = DATA.recon2, wb = window.SOPRecon2.workbook(window.ExcelJS, R2, r2mode, X.reconSign(E));
+      const buf = await wb.xlsx.writeBuffer();
+      const name = `Trip_Reconciliation_NIT-185_${short(R2.from)}-${dmy(R2.to)}_noGPS-${r2mode === "low" ? "0-1km" : "contractor-slab"}.xlsx`;
+      const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      if (!caps.downloads) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+      else await caps.downloads.save({ filename: name, data: blob });
+      toast("Saved " + name);
+    } catch (e) { if (e && e.code === "declined") return; toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); }
   }
   async function downloadRecon() {
     const days = sel();
