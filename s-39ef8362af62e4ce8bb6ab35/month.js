@@ -8,7 +8,18 @@
   const sum = a => a.reduce((x, y) => x + y, 0), addA = (a, b) => a.map((v, i) => v + ((b && b[i]) || 0));
   const dmy = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
   const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  function build(DATA, edits, mode, cut) {
+  // mode "all" (Aj 07.12.2026): every reported trip of a tipper-shift with no GPS data counted in full at the contractor's reported lead, in both
+  // halves — part 1 with no cap on the Justification Register and the row slabs left to the contractor's lead; part 2 as "crep".
+  const p2 = mode => (mode === "all" ? "crep" : mode);
+  function p1edits(DATA, edits, mode) {
+    if (mode !== "all") return edits || {};
+    const E = JSON.parse(JSON.stringify(edits || {})); E.global = Object.assign({}, E.global, { jrLead: "reported" }); delete E.global.justified; E.days = E.days || {};
+    for (const D of DATA.days) { const d = (E.days[D.day] = E.days[D.day] || {}); d.cap = "none"; d.justified = true; for (const k in d.jr || {}) delete d.jr[k].slab; }
+    return E;
+  }
+  const modeTxt = mode => (mode === "all" ? "all no-GPS trips in full at the contractor's reported lead (both halves, no cap)" : mode === "low" ? "no-GPS trips (16–30.11) in 0-1 km" : "no-GPS trips (16–30.11) in the contractor's reported slab");
+  function build(DATA, edits0, mode, cut) {
+    const edits = p1edits(DATA, edits0, mode);
     const RSL = R2M.slabs(cut), z = () => RSL.map(() => 0), V = a => R2M.view(a, cut);
     const tot = () => ({ des: z(), und: z(), rep: z(), fin: z(), vtsDays: 0 });
     const P1 = tot(), P2 = tot(), rows = [];
@@ -18,7 +29,7 @@
       const x = bl ? { des: V(bl[3].des), und: V(bl[3].und), rep: V(bl[3].rep), fin: V(bl[3].fin) } : { des: null, und: null, rep: z(), fin: null };
       add(P1, x); rows.push(Object.assign({ day: D.day, part: 1 }, x));
     }
-    if (DATA.recon2) for (const d of R2M.days(DATA.recon2, mode, cut)) {
+    if (DATA.recon2) for (const d of R2M.days(DATA.recon2, p2(mode), cut)) {
       const b = d.blocks[3], x = { des: b.des, und: b.und, rep: b.rep, fin: b.fin };
       add(P2, x); rows.push(Object.assign({ day: d.day, part: 2 }, x));
     }
@@ -32,7 +43,7 @@
   const devPct = (rep, tot) => (tot ? Math.round((rep - tot) * 10000 / tot) / 100 : null);
   const remarkDay = x => (!x.des ? "VTS Trip List not received yet" : sum(x.rep) === 0 ? "Strike — no trips reported" : "");
   const LINES = [["A", "Designated", "des"], ["B", "Undesignated", "und"], ["C", "Total VTS trips (A + B)", "tot"], ["D", "Transporter reported", "rep"], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", "fin"]];
-  const note = B => `Part 1 (${dmy(B.rows[0].day)}–15.11): the Lead-wise SOP page's reconciliation — designated / undesignated on the portal's lead, final = the SOP Daily Report's final (GPS hauls on the haul's lead plus trips given on justification). Part 2 (16.11–${dmy(B.last)}): portal lead only (no odometer lead), final = designated + undesignated whole hauls + GPS hauls with no VTS trip + no-GPS trips in ${B.mode === "low" ? "0-1 km" : "the contractor's reported slab"}. Over 5 km in 4-5${B.cut ? "; 4-5 cut off — its trips counted in 3-4 (both parts)" : ""}. Slab: lower < lead ≤ upper.`;
+  const note = B => `Part 1 (${dmy(B.rows[0].day)}–15.11): the Lead-wise SOP page's reconciliation — designated / undesignated on the portal's lead, final = the SOP Daily Report's final (GPS hauls on the haul's lead plus trips given on justification). Part 2 (16.11–${dmy(B.last)}): portal lead only (no odometer lead), final = designated + undesignated whole hauls + GPS hauls with no VTS trip + ${modeTxt(B.mode)}. Over 5 km in 4-5${B.cut ? "; 4-5 cut off — its trips counted in 3-4 (both parts)" : ""}. Slab: lower < lead ≤ upper.`;
   // ---- page
   function html(B, esc, fmt, signBlocks) {
     const RSL = B.RSL, cell = v => `<td>${v === null || v === undefined ? "–" : fmt(v)}</td>`;
@@ -45,7 +56,7 @@
       ${trow("Part 2 total", S1(B.P2), "tot")}${trow("Month total", S1(B.M), "tot")}</tbody></table></div>`;
     const sig = `<div class="sigs" style="margin-top:14px">${signBlocks.map(b => `<div class="sig"><div class="line">Signature · Name · Date</div><div class="role">${esc(b.role)}</div><div class="org">${esc(b.org)}</div></div>`).join("")}</div>`;
     return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Monthly summary — ${esc(B.title)} (${dmy(B.first)} to ${dmy(B.last)})</h2>
-      <div class="row"><label>Lead of no-GPS trips (part 2) <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${B.mode === "crep" ? "selected" : ""}>Contractor's reported slab</option></select></label>
+      <div class="row"><label>Lead of no-GPS trips <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${B.mode === "crep" ? "selected" : ""}>Contractor's reported slab</option><option value="all" ${B.mode === "all" ? "selected" : ""}>All no-GPS trips at contract lead (both halves, no cap)</option></select></label>
       <label class="switch"><input type="checkbox" id="m-cut" ${B.cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
       <button class="primary" id="b-dl-month">Download monthly summary (Excel)</button></div></div>
       <div class="row" style="margin-top:8px"><button id="b-dl-full">Download 01–30.11 on one sheet (Uniform format, Excel)</button><button id="b-dl-p1">Download 01–15.11 as last accepted (Uniform format, Excel)</button></div>
@@ -98,7 +109,9 @@
   }
   // ---- whole month in the contractor's format (Aj 07.12.2026): part 1 (01–15.11) as last accepted on the Lead-wise SOP page (its final with
   // the saved changes) in the shape of DATA.recon2, so recon2.js draws both halves on one sheet. Part 1's final is the same in both no-GPS modes.
-  const P1TXT = "Final = the SOP Daily Report's final (as last accepted): GPS hauls in the slab of the haul's lead + trips given on justification. ";
+  const P1TXT0 = "Final = the SOP Daily Report's final (as last accepted): GPS hauls in the slab of the haul's lead + trips given on justification. ";
+  const P1ALL = "Final = GPS hauls in the slab of the haul's lead + every reported trip of tipper-shifts with no GPS data, in full, at the contractor's reported lead. ";
+  let P1TXT = P1TXT0;
   function part1(DATA, edits) {
     const out = [];
     for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
@@ -108,17 +121,19 @@
     }
     return out;
   }
-  function uniform(DATA, edits, which) {   // which: "p1" (01–15.11) or "month" (01–30.11)
+  function uniform(DATA, edits0, which, mode) {   // which: "p1" (01–15.11) or "month" (01–30.11); mode "all": see p1edits
+    P1TXT = mode === "all" ? P1ALL : P1TXT0; const edits = p1edits(DATA, edits0, mode);
     const p1 = part1(DATA, edits), R2 = DATA.recon2;
     const days = which === "p1" || !R2 ? p1 : p1.concat(R2.days);
     const p1period = () => { const ok = DATA.days.map(D => [D, S.computeDay(D, S.editsFor(edits || {}, D.day))]).filter(([D]) => D.recon); return S.reconRemark(S.reconPeriod(ok)); };
     const o = { from: days[0].day, to: days[days.length - 1].day, days };
-    o.periodTxt = (mode, cut) => which === "p1" ? P1TXT + p1period() + "." :
-      `01–15.11: ${P1TXT}${p1period()}. 16–30.11: ` + R2M.remark(R2M.period(R2, mode, false)).replace(/ No trips reported \(strike\)\.$/, "");
-    o.note = (mode, cut) => (which === "p1" ? "01–15.11: lead of Designated / Undesignated = the VTS portal's lead (NIT lead report); Final = the SOP Daily Report's final as last accepted (GPS hauls on the haul's lead + justified trips)"
-      : `01–15.11: Final = the SOP Daily Report's final as last accepted (GPS hauls on the haul's lead + justified trips). 16–30.11: portal lead only (no odometer lead), no-GPS trips in ${mode === "low" ? "0-1 km" : "the contractor's reported slab"}`) + `. Over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}.`;
+    const PT = P1TXT;
+    o.periodTxt = (mode, cut) => which === "p1" ? PT + p1period() + "." :
+      `01–15.11: ${PT}${p1period()}. 16–30.11: ` + R2M.remark(R2M.period(R2, mode, false)).replace(/ No trips reported \(strike\)\.$/, "");
+    o.note = (mode, cut) => (which === "p1" ? `01–15.11: lead of Designated / Undesignated = the VTS portal's lead (NIT lead report); ${PT.trim()}`
+      : `01–15.11: ${PT.trim()} 16–30.11: portal lead only (no odometer lead), no-GPS trips in ${mode === "low" ? "0-1 km" : "the contractor's reported slab"}`) + `. Over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}.`;
     return o;
   }
-  const api = { build, html, workbook, part1, uniform };
+  const api = { build, html, workbook, part1, uniform, p1edits, p2 };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPMonth = api;
 })(typeof self !== "undefined" ? self : this);

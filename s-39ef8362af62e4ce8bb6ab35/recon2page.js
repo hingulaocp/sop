@@ -30,7 +30,7 @@
     const R2 = DATA.recon2; if (!R2) { app.innerHTML = '<p class="muted">No 16–30.11 data in this copy.</p>'; return; }
     const sign = X.reconSign(EDITS || {});
     let mode = "low", cut = false;
-    try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep") mode = "crep"; cut = !!o.cut; } catch (e) { /* none */ }
+    try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep" || o.mode === "all") mode = "crep"; cut = !!o.cut; } catch (e) { /* none */ }
     const render = () => {
       app.innerHTML = `<header class="top"><div><h1>Trip Reconciliation 16–30.11.2026</h1><div class="sub">${esc(DATA.site)} · ${esc(DATA.nit)} · ${esc(DATA.contractor)} · part 2 (01–15.11 is on the <a href="./">Lead-wise SOP page</a>) · <a href="recon-month.html">Monthly summary</a></div></div><div class="actions">${themes()}</div></header>` + R2M.html(R2, mode, cut, esc, fmt, sign);
       app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); render(); }));

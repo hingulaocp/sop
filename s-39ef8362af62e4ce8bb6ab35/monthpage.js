@@ -29,7 +29,7 @@
   function main(DATA, EDITS) {
     const sign = X.reconSign(EDITS || {});
     let mode = "low", cut = false;
-    try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep") mode = "crep"; cut = !!o.cut; } catch (e) { /* none */ }
+    try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep" || o.mode === "all") mode = o.mode; cut = !!o.cut; } catch (e) { /* none */ }
     const render = () => {
       const B = MM.build(DATA, EDITS || {}, mode, cut);
       app.innerHTML = `<header class="top"><div><h1>Trip Reconciliation — monthly summary</h1><div class="sub">${esc(DATA.site)} · ${esc(DATA.nit)} · ${esc(DATA.contractor)} · days on the <a href="./">Lead-wise SOP page</a> (part 1) and the <a href="recon-16-30.html">16–30.11 page</a> (part 2)</div></div><div class="actions">${themes()}</div></header>` + MM.html(B, esc, fmt, sign);
@@ -41,15 +41,15 @@
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name); };
       const uni = which => async () => {   // the contractor's Uniform format, one sheet: 01–15.11 as last accepted, or the whole month (Aj 07.12.2026)
         if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
-        try { const U = MM.uniform(DATA, EDITS || {}, which), sfx = `${cut ? "_4-5-cut-off" : ""}.xlsx`;
-          await save(window.SOPRecon2.workbook(window.ExcelJS, U, mode, cut, sign, { single: which === "month" }), which === "p1" ? `Trip_Reconciliation_NIT-185_01.11-15.11.2026_last-accepted${sfx}` : `Trip_Reconciliation_NIT-185_01.11-30.11.2026_noGPS-${mode === "low" ? "0-1km" : "contractor-slab"}${sfx}`);
+        try { const U = MM.uniform(DATA, EDITS || {}, which, mode), sfx = `${cut ? "_4-5-cut-off" : ""}.xlsx`;
+          await save(window.SOPRecon2.workbook(window.ExcelJS, U, MM.p2(mode), cut, sign, { single: which === "month" }), which === "p1" ? `Trip_Reconciliation_NIT-185_01.11-15.11.2026_${mode === "all" ? "all-noGPS-contract-lead" : "last-accepted"}${sfx}` : `Trip_Reconciliation_NIT-185_01.11-30.11.2026_${mode === "all" ? "all-noGPS-contract-lead" : mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab"}${sfx}`);
         } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } };
       document.getElementById("b-dl-full").addEventListener("click", uni("month"));
       document.getElementById("b-dl-p1").addEventListener("click", uni("p1"));
       document.getElementById("b-dl-month").addEventListener("click", async () => {
         if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
         try { const wb = MM.workbook(window.ExcelJS, B, sign); const buf = await wb.xlsx.writeBuffer();
-          const name = `Trip_Reconciliation_NIT-185_Monthly_${B.first.slice(5, 7)}.${B.first.slice(0, 4)}_noGPS-${mode === "low" ? "0-1km" : "contractor-slab"}${cut ? "_4-5-cut-off" : ""}.xlsx`;
+          const name = `Trip_Reconciliation_NIT-185_Monthly_${B.first.slice(5, 7)}.${B.first.slice(0, 4)}_${mode === "all" ? "all-noGPS-contract-lead" : mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab"}${cut ? "_4-5-cut-off" : ""}.xlsx`;
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name);
         } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } });
     };
