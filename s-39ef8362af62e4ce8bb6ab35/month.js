@@ -21,16 +21,19 @@
   function build(DATA, edits0, mode, cut) {
     const edits = p1edits(DATA, edits0, mode);
     const RSL = R2M.slabs(cut), z = () => RSL.map(() => 0), V = a => R2M.view(a, cut);
-    const tot = () => ({ des: z(), und: z(), rep: z(), fin: z(), vtsDays: 0 });
+    const tot = () => ({ des: z(), und: z(), rep: z(), fin: z(), vtsDays: 0, ok: [] });
     const P1 = tot(), P2 = tot(), rows = [];
     const add = (T, x) => { T.rep = addA(T.rep, x.rep); if (x.des) { T.des = addA(T.des, x.des); T.und = addA(T.und, x.und); T.fin = addA(T.fin, x.fin); T.vtsDays++; } };
     for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
       const r = S.computeDay(D, S.editsFor(edits || {}, D.day)), bl = S.reconDay(D, r);
       const x = bl ? { des: V(bl[3].des), und: V(bl[3].und), rep: V(bl[3].rep), fin: V(bl[3].fin) } : { des: null, und: null, rep: z(), fin: null };
+      if (bl) { const q = bl[3].rem; x.rem = [q.just && `${q.just} no-GPS trips given (justified)`, q.noVts && `${q.noVts} GPS hauls with no VTS trip added`, q.raised && `${q.raised} VTS trips raised to the full-haul slab`, q.lowered && `${q.lowered} in a lower slab`, q.notHaul && `${q.notHaul} short moves not counted`, q.split && `${q.split} split hauls counted once`].filter(Boolean).join("; "); }
+      if (bl) P1.ok.push([D, r]);
       add(P1, x); rows.push(Object.assign({ day: D.day, part: 1 }, x));
     }
     if (DATA.recon2) for (const d of R2M.days(DATA.recon2, p2(mode), cut)) {
-      const b = d.blocks[3], x = { des: b.des, und: b.und, rep: b.rep, fin: b.fin };
+      const b = d.blocks[3], n = b.n, x = { des: b.des, und: b.und, rep: b.rep, fin: b.fin };
+      if (b.has) x.rem = [n.nogps && `${n.nogps} no-GPS trips given (justified)`, n.missed && `${n.missed} GPS hauls with no VTS trip added`, n.und_haul && `${n.und_haul} undesignated whole hauls added`, n.cut && `${n.cut} designated trips with lead cut short`, n.und_nothaul && `${n.und_nothaul} undesignated short moves not counted`, n.und_piece && `${n.und_piece} undesignated pieces of a designated haul not counted`].filter(Boolean).join("; ");
       add(P2, x); rows.push(Object.assign({ day: d.day, part: 2 }, x));
     }
     rows.forEach(x => { x.tot = x.des ? addA(x.des, x.und) : null; });
@@ -38,10 +41,20 @@
     for (const T of [P1, P2, M]) T.tot = addA(T.des, T.und);
     const first = rows.length ? rows[0].day : "", last = rows.length ? rows[rows.length - 1].day : "";
     const title = first ? `${MON[+first.slice(5, 7) - 1]} ${first.slice(0, 4)}` : "";
-    return { RSL, rows, P1, P2, M, first, last, title, missing: rows.filter(x => !x.des).map(x => x.day), mode, cut };
+    // remarks summary (Aj 07.12.2026): how the final was reached in each part, and for the month
+    const remarks = [];
+    if (P1.ok.length) remarks.push([`Part 1 (${dmy(first)}–15.11)`, (mode === "all" ? "Final = GPS hauls in the slab of the haul's lead + every reported trip of tipper-shifts with no GPS data, in full, at the contractor's lead. " : "Final = the SOP Daily Report's final (as last accepted): GPS hauls in the slab of the haul's lead + trips given on justification. ") + S.reconRemark(S.reconPeriod(P1.ok)) + "."]);
+    if (DATA.recon2) remarks.push([`Part 2 (16.11–${dmy(last)})`, R2M.remark(R2M.period(DATA.recon2, p2(mode), false)).replace(/ No trips reported \(strike\)\.$/, "")]);
+    const raw = R2M.days(DATA.recon2 || { days: [] }, p2(mode), false), r4 = { v: 0, r: 0 }; P1.ok.forEach(([D, r]) => { const b = S.reconDay(D, r)[3]; r4.v += b.des[4] + b.und[4]; r4.r += b.rep[4]; });
+    raw.forEach(d => { const b = d.blocks[3]; if (b.has) r4.v += b.des[4] + b.und[4]; r4.r += b.rep[4]; });
+    const strike = rows.filter(x => sum(x.rep) === 0).map(x => dmy(x.day).slice(0, 5)), miss = rows.filter(x => !x.des).map(x => dmy(x.day).slice(0, 5));
+    remarks.push(["Month", [`Final accepted ${sum(M.fin).toLocaleString("en-IN")} against ${sum(M.rep).toLocaleString("en-IN")} reported (difference ${(sum(M.rep) - sum(M.fin)).toLocaleString("en-IN")}) and ${sum(M.tot).toLocaleString("en-IN")} VTS trips (${sum(M.des).toLocaleString("en-IN")} designated, ${sum(M.und).toLocaleString("en-IN")} undesignated).`,
+      cut ? `4-5 km slab cut off (no such lead in present working conditions): ${r4.v} VTS and ${r4.r} reported trips of 4-5 counted in 3-4.` : `Over 5 km counted in 4-5.`,
+      strike.length ? `No trips reported (strike) on ${strike.join(", ")}.` : "", miss.length ? `VTS Trip List not received for ${miss.join(", ")}.` : ""].filter(Boolean).join(" ")]);
+    return { RSL, rows, P1, P2, M, first, last, title, missing: rows.filter(x => !x.des).map(x => x.day), mode, cut, remarks };
   }
   const devPct = (rep, tot) => (tot ? Math.round((rep - tot) * 10000 / tot) / 100 : null);
-  const remarkDay = x => (!x.des ? "VTS Trip List not received yet" : sum(x.rep) === 0 ? "Strike — no trips reported" : "");
+  const remarkDay = x => (!x.des ? "VTS Trip List not received yet" : (sum(x.rep) === 0 ? "Strike — no trips reported. " : "") + (x.rem || ""));
   const LINES = [["A", "Designated", "des"], ["B", "Undesignated", "und"], ["C", "Total VTS trips (A + B)", "tot"], ["D", "Transporter reported", "rep"], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", "fin"]];
   const note = B => `Part 1 (${dmy(B.rows[0].day)}–15.11): the Lead-wise SOP page's reconciliation — designated / undesignated on the portal's lead, final = the SOP Daily Report's final (GPS hauls on the haul's lead plus trips given on justification). Part 2 (16.11–${dmy(B.last)}): portal lead only (no odometer lead), final = designated + undesignated whole hauls + GPS hauls with no VTS trip + ${modeTxt(B.mode)}. Over 5 km in 4-5${B.cut ? "; 4-5 cut off — its trips counted in 3-4 (both parts)" : ""}. Slab: lower < lead ≤ upper.`;
   // ---- page
@@ -62,6 +75,7 @@
       <div class="row" style="margin-top:8px"><button id="b-dl-full">Download 01–30.11 on one sheet (Uniform format, Excel)</button><button id="b-dl-p1">Download 01–15.11 (Uniform format, Excel)</button><button id="b-dl-jr">Download Justification Register 01–30.11 (Excel)</button></div>
       <p class="note">${esc(note(B))}</p>${B.missing.length ? `<p class="note"><b>VTS Trip List still to come for: ${B.missing.map(dmy).join(", ")}</b> — VTS and Final of those days are blank.</p>` : ""}</section>
       <section class="card"><h2>Lead-wise</h2>${lead(`${B.title} — month total`, B.M)}<h3>By part</h3><div class="grid2">${lead(`Part 1 · ${dmy(B.first)} to 15.11`, B.P1)}${lead(`Part 2 · 16.11 to ${dmy(B.last)}`, B.P2)}</div></section>
+      <section class="card"><h2>Remarks summary</h2><div class="tablewrap"><table><tbody>${B.remarks.map(([k, t]) => `<tr><td class="l" style="width:160px"><b>${esc(k)}</b></td><td class="l">${esc(t)}</td></tr>`).join("")}</tbody></table></div></section>
       <section class="card"><h2>Day-wise</h2>${dayTbl}${sig}</section>`;
   }
   // ---- Excel: one sheet, landscape, fit to one page wide
@@ -88,6 +102,9 @@
     leadBlock(`Lead-wise — month total, ${dmy(B.first)} to ${dmy(B.last)}`, B.M);
     leadBlock(`Lead-wise — part 1, ${dmy(B.first)} to 15.11`, B.P1);
     leadBlock(`Lead-wise — part 2, 16.11 to ${dmy(B.last)}`, B.P2);
+    ws.addRow([]); ws.addRow(["Remarks summary"]).font = { bold: true };
+    for (const [k, t] of B.remarks) { const r = ws.addRow([k, t]); ws.mergeCells(r.number, 2, r.number, 8); r.getCell(1).font = { bold: true };
+      [1, 2].forEach(c => { r.getCell(c).alignment = { wrapText: true, vertical: "top" }; r.getCell(c).border = BOX; }); r.height = Math.max(30, Math.ceil(t.length / 130) * 14 + 6); }
     ws.addRow([]); ws.addRow(["Day-wise"]).font = { bold: true };
     const h2 = ws.addRow(["Date", "VTS designated", "VTS undesignated", "Total VTS", "Reported", "% Deviation", "Final accepted", "Remark"]).number;
     const KS = { B: "des", C: "und", D: "tot", E: "rep", G: "fin" };
@@ -96,14 +113,14 @@
     let start = h2 + 1, p1 = null; const tots = [];
     B.rows.forEach((x, i) => {
       if (i && x.part !== B.rows[i - 1].part) { p1 = partTot("Part 1 total", start, ws.rowCount); tots.push(p1); start = ws.rowCount + 1; }
-      const r = ws.addRow([dmy(x.day), x.des ? sum(x.des) : null, x.des ? sum(x.und) : null, null, sum(x.rep), null, x.des ? sum(x.fin) : null, remarkDay(x)]);
+      const r = ws.addRow([dmy(x.day), x.des ? sum(x.des) : null, x.des ? sum(x.und) : null, null, sum(x.rep), null, x.des ? sum(x.fin) : null, remarkDay(x)]); r.height = Math.max(15, Math.ceil(remarkDay(x).length / 62) * 12 + 4);
       if (x.des) { const d = devPct(sum(x.rep), sum(x.tot)); r.getCell(4).value = { formula: `B${r.number}+C${r.number}`, result: sum(x.tot) }; r.getCell(6).value = { formula: `IFERROR(ROUND((E${r.number}-D${r.number})*100/D${r.number},2),"-")`, result: d === null ? "-" : d }; }
     });
     tots.push(partTot(p1 ? "Part 2 total" : "Total", start, ws.rowCount));
     if (tots.length > 1) totRow("Month total", B.M, c => tots.map(t => c + t).join("+"));
     box(h2, ws.rowCount, 8, [8]);
     R2M.signRows(ws, 8, signBlocks, [[1, 2], [3, 3], [4, 5], [6, 6], [7, 7], [8, 8]]);
-    [12, 36, 14, 14, 12, 12, 14, 34].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    [12, 36, 14, 14, 12, 12, 14, 56].forEach((w, i) => (ws.getColumn(i + 1).width = w));
     ws.pageSetup = { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
     return wb;
   }
@@ -144,10 +161,14 @@
     const fold = s => (cut && s === "4-5" ? "3-4" : s), out = [], E = p1edits(DATA, edits0, mode);
     for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
       const r = S.computeDay(D, S.editsFor(E, D.day));
-      for (const j of r.register) out.push({ day: D.day, shift: j.shift, fleet: j.fleet, reg: j.reg, reported: j.reported, gps: j.gps, included: j.included, slab: fold(j.slab), reason: j.reason, just: j.just || "", page: j.page || "" });
+      for (const j of r.register) { const s = fold(j.slab); out.push({ day: D.day, shift: j.shift, fleet: j.fleet, reg: j.reg, reported: j.reported, gps: j.gps, included: j.included, slab: s, reason: j.reason, page: j.page || "",
+        just: j.just || (mode === "all" || j.included === j.reported ? `GPS device not working on the tipper for the shift; the ${j.reported} trips reported by the contractor are accepted in full at the contract lead (${s} km).`
+          : j.included ? `GPS device not working on the tipper for the shift; ${j.included} of the ${j.reported} trips reported accepted at the contract lead (${s} km), capped at the shift's reported trips − GPS hauls.`
+          : `GPS device not working on the tipper for the shift; not accepted: the shift's reported trips are already covered by GPS hauls (cap).`) }); }
     }
     for (const D of (DATA.recon2 ? DATA.recon2.days : [])) for (const j of (D.jr || []).slice().sort((a, b) => (a.shift + a.fleet < b.shift + b.fleet ? -1 : 1)))
-      out.push({ day: D.day, shift: j.shift, fleet: j.fleet, reg: j.reg, reported: j.rep, gps: j.gps, included: j.rep, slab: fold(mode === "low" ? "0-1" : slabOf(j.lead)), reason: j.reason, just: "", page: "" });
+      { const s = fold(mode === "low" ? "0-1" : slabOf(j.lead)); out.push({ day: D.day, shift: j.shift, fleet: j.fleet, reg: j.reg, reported: j.rep, gps: j.gps, included: j.rep, slab: s, reason: j.reason, page: "",
+        just: `GPS device not working on the tipper for the shift; the ${j.rep} trips reported by the contractor are accepted in full ${mode === "low" ? "in the lowest slab (0-1 km)" : `at the contract lead (${s} km)`}.` }); }
     out.sort((a, b) => (a.day + a.shift < b.day + b.shift ? -1 : a.day + a.shift > b.day + b.shift ? 1 : 0));
     return out;
   }
@@ -180,13 +201,13 @@
       [["reported", 6], ["gps", 7], [null, 8], ["included", 9]].forEach(([k, c]) => (r.getCell(c).value = { formula: f(c), result: k ? sm(x, k) : sm(x, "reported") - sm(x, "gps") }));
       for (let c = 1; c <= NC; c++) { r.getCell(c).font = { bold: true }; r.getCell(c).fill = TF; } return r.number; };
     for (const d of days) { const x = R.filter(r => r.day === d), a = ws.rowCount + 1;
-      for (const r of x) { const q = ws.addRow([++sl, dmy(d), r.shift, r.fleet, r.reg, r.reported, r.gps, r.reported - r.gps, r.included, r.slab, r.reason, r.just, r.page]); q.getCell(10).fill = YEL; }
+      for (const r of x) { const q = ws.addRow([++sl, dmy(d), r.shift, r.fleet, r.reg, r.reported, r.gps, r.reported - r.gps, r.included, r.slab, r.reason, r.just, r.page]); q.getCell(10).fill = YEL; q.height = 46; }
       const b = ws.rowCount; subs.push(totRow(`Total ${dmy(d)}`, x, c => `SUM(${L(c)}${a}:${L(c)}${b})`)); }
     totRow(`GRAND TOTAL ${dmy(all[0])}–${dmy(all[all.length - 1])}`, R, c => subs.map(r => L(c) + r).join("+"));
     for (let r = r0; r <= ws.rowCount; r++) for (let c = 1; c <= NC; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: c === 11 || c === 12 ? "left" : "center", vertical: "middle", wrapText: true }; if (r === r0) { x.font = { bold: true }; x.fill = HF; } }
     ws.addRow([]); line("Only mismatches arising from technical reasons may be included (SOP 7). Each entry must be written in the bound-page register and counter-signed there; this sheet is the list to be signed against.", { h: 30 });
     R2M.signRows(ws, NC, signBlocks, [[1, 3], [4, 5], [6, 8], [9, 10], [11, 11], [12, 13]]);
-    [12, 11, 10, 9, 12, 10, 9, 10, 10, 8, 40, 26, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    [12, 11, 10, 9, 12, 10, 9, 10, 10, 8, 34, 44, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
     ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${r0}:${r0}` };
     return { wb, rows: R };
   }
