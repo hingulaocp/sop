@@ -12,13 +12,15 @@
   // halves — part 1 with no cap on the Justification Register and the row slabs left to the contractor's lead; part 2 as "crep".
   const p2 = mode => (mode === "all" ? "crep" : mode);
   function p1edits(DATA, edits, mode) {
-    if (mode !== "all") return edits || {};
+    return edits || {};   // Aj 07.12.2026 17:36: 01–15.11 is already submitted — always as last accepted, whatever the option
+    // eslint-disable-next-line no-unreachable
     const E = JSON.parse(JSON.stringify(edits || {})); E.global = Object.assign({}, E.global, { jrLead: "reported" }); delete E.global.justified; E.days = E.days || {};
     for (const D of DATA.days) { const d = (E.days[D.day] = E.days[D.day] || {}); d.cap = "none"; d.justified = true; for (const k in d.jr || {}) delete d.jr[k].slab; }
     return E;
   }
-  const modeTxt = mode => (mode === "all" ? "all no-GPS trips in full at the contractor's reported lead (both halves, no cap)" : mode === "low" ? "no-GPS trips (16–30.11) in 0-1 km" : "no-GPS trips (16–30.11) in the contractor's reported slab");
+  const modeTxt = mode => (mode === "all" ? "all no-GPS trips in full at the contractor's reported lead" : mode === "low" ? "no-GPS trips (16–30.11) in 0-1 km" : "no-GPS trips (16–30.11) in the contractor's reported slab");
   function build(DATA, edits0, mode, cut) {
+    if (mode === "all") mode = "crep";   // 01–15.11 stays as submitted; "all" = the contractor's lead for 16–30.11
     const edits = p1edits(DATA, edits0, mode);
     const RSL = R2M.slabs(cut), z = () => RSL.map(() => 0), V = a => R2M.view(a, cut);
     const tot = () => ({ des: z(), und: z(), rep: z(), fin: z(), vtsDays: 0, ok: [] });
@@ -27,7 +29,7 @@
     for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
       const r = S.computeDay(D, S.editsFor(edits || {}, D.day)), bl = S.reconDay(D, r);
       const x = bl ? { des: V(bl[3].des), und: V(bl[3].und), rep: V(bl[3].rep), fin: V(bl[3].fin) } : { des: null, und: null, rep: z(), fin: null };
-      if (bl) x.rem = bl[3].rem.just ? `${bl[3].rem.just} no-GPS trips given (justified)` : "";   // day-wise remark: only this line (Aj 07.12.2026)
+      if (bl) x.rem = r.Atot.justified ? `${r.Atot.justified} no-GPS trips given (justified)` : "";   // day-wise remark: only this line (Aj 07.12.2026)
       if (bl) P1.ok.push([D, r]);
       add(P1, x); rows.push(Object.assign({ day: D.day, part: 1 }, x));
     }
@@ -69,7 +71,7 @@
       ${trow("Part 2 total", S1(B.P2), "tot")}${trow("Month total", S1(B.M), "tot")}</tbody></table></div>`;
     const sig = `<div class="sigs" style="margin-top:14px">${signBlocks.map(b => `<div class="sig"><div class="line">Signature · Name · Date</div><div class="role">${esc(b.role)}</div><div class="org">${esc(b.org)}</div></div>`).join("")}</div>`;
     return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Monthly summary — ${esc(B.title)} (${dmy(B.first)} to ${dmy(B.last)})</h2>
-      <div class="row"><label>Lead of no-GPS trips <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${B.mode === "crep" ? "selected" : ""}>Contractor's reported slab</option><option value="all" ${B.mode === "all" ? "selected" : ""}>All no-GPS trips at contract lead (both halves, no cap)</option></select></label>
+      <div class="row"><label>Lead of no-GPS trips <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km, lowest (16–30.11)</option><option value="crep" ${B.mode === "crep" || B.mode === "all" ? "selected" : ""}>All no-GPS trips at contract lead (16–30.11)</option></select></label>
       <label class="switch"><input type="checkbox" id="m-cut" ${B.cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
       <button class="primary" id="b-dl-month">Download monthly summary (Excel)</button></div></div>
       <div class="row" style="margin-top:8px"><button id="b-dl-full">Download 01–30.11 on one sheet (Uniform format, Excel)</button><button id="b-dl-p1">Download 01–15.11 (Uniform format, Excel)</button><button id="b-dl-jr">Download Justification Register 01–30.11 (Excel)</button></div>
@@ -139,6 +141,7 @@
     return out;
   }
   function uniform(DATA, edits0, which, mode) {   // which: "p1" (01–15.11) or "month" (01–30.11); mode "all": see p1edits
+    if (mode === "all") mode = "crep";   // 01–15.11 stays as submitted; "all" = the contractor's lead for 16–30.11
     P1TXT = mode === "all" ? P1ALL : P1TXT0; const edits = p1edits(DATA, edits0, mode);
     const p1 = part1(DATA, edits), R2 = DATA.recon2;
     const days = which === "p1" || !R2 ? p1 : p1.concat(R2.days);
@@ -158,6 +161,7 @@
   const RS5 = ["0-1", "1-2", "2-3", "3-4", "4-5"];
   const slabOf = x => (x === null || x === undefined || x <= 1 ? "0-1" : RS5[Math.min(4, Math.ceil(x) - 1)]);
   function jrRows(DATA, edits0, mode, cut) {
+    if (mode === "all") mode = "crep";   // 01–15.11 stays as submitted; "all" = the contractor's lead for 16–30.11
     const fold = s => (cut && s === "4-5" ? "3-4" : s), out = [], E = p1edits(DATA, edits0, mode);
     for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
       const r = S.computeDay(D, S.editsFor(E, D.day));

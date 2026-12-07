@@ -29,7 +29,7 @@
   function main(DATA, EDITS) {
     const sign = X.reconSign(EDITS || {});
     let mode = "low", cut = false;
-    try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep" || o.mode === "all") mode = o.mode; cut = !!o.cut; } catch (e) { /* none */ }
+    try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep" || o.mode === "all") mode = "crep"; cut = !!o.cut; } catch (e) { /* none */ }
     const render = () => {
       const B = MM.build(DATA, EDITS || {}, mode, cut);
       app.innerHTML = `<header class="top"><div><h1>Trip Reconciliation — monthly summary</h1><div class="sub">${esc(DATA.site)} · ${esc(DATA.nit)} · ${esc(DATA.contractor)} · days on the <a href="./">Lead-wise SOP page</a> (part 1) and the <a href="recon-16-30.html">16–30.11 page</a> (part 2)</div></div><div class="actions">${themes()}</div></header>` + MM.html(B, esc, fmt, sign);
