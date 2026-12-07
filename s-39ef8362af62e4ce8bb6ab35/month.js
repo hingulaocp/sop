@@ -48,6 +48,7 @@
       <div class="row"><label>Lead of no-GPS trips (part 2) <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${B.mode === "crep" ? "selected" : ""}>Contractor's reported slab</option></select></label>
       <label class="switch"><input type="checkbox" id="m-cut" ${B.cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
       <button class="primary" id="b-dl-month">Download monthly summary (Excel)</button></div></div>
+      <div class="row" style="margin-top:8px"><button id="b-dl-full">Download 01–30.11 on one sheet (Uniform format, Excel)</button><button id="b-dl-p1">Download 01–15.11 as last accepted (Uniform format, Excel)</button></div>
       <p class="note">${esc(note(B))}</p>${B.missing.length ? `<p class="note"><b>VTS Trip List still to come for: ${B.missing.map(dmy).join(", ")}</b> — VTS and Final of those days are blank.</p>` : ""}</section>
       <section class="card"><h2>Lead-wise</h2>${lead(`${B.title} — month total`, B.M)}<h3>By part</h3><div class="grid2">${lead(`Part 1 · ${dmy(B.first)} to 15.11`, B.P1)}${lead(`Part 2 · 16.11 to ${dmy(B.last)}`, B.P2)}</div></section>
       <section class="card"><h2>Day-wise</h2>${dayTbl}${sig}</section>`;
@@ -95,6 +96,29 @@
     ws.pageSetup = { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
     return wb;
   }
-  const api = { build, html, workbook };
+  // ---- whole month in the contractor's format (Aj 07.12.2026): part 1 (01–15.11) as last accepted on the Lead-wise SOP page (its final with
+  // the saved changes) in the shape of DATA.recon2, so recon2.js draws both halves on one sheet. Part 1's final is the same in both no-GPS modes.
+  const P1TXT = "Final = the SOP Daily Report's final (as last accepted): GPS hauls in the slab of the haul's lead + trips given on justification. ";
+  function part1(DATA, edits) {
+    const out = [];
+    for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
+      const r = S.computeDay(D, S.editsFor(edits || {}, D.day)), bl = S.reconDay(D, r); if (!bl) continue;
+      const sh = {}; S.SHIFTS.forEach((s, i) => { const b = bl[i]; sh[s] = { rep: b.rep.slice(), des: b.des.slice(), und: b.und.slice(), low: b.fin.slice(), crep: b.fin.slice(), n: {}, txt: P1TXT + S.reconRemark(b) + "." }; });
+      out.push({ day: D.day, shifts: sh, txt: P1TXT + S.reconRemark(bl[3]) + "." });
+    }
+    return out;
+  }
+  function uniform(DATA, edits, which) {   // which: "p1" (01–15.11) or "month" (01–30.11)
+    const p1 = part1(DATA, edits), R2 = DATA.recon2;
+    const days = which === "p1" || !R2 ? p1 : p1.concat(R2.days);
+    const p1period = () => { const ok = DATA.days.map(D => [D, S.computeDay(D, S.editsFor(edits || {}, D.day))]).filter(([D]) => D.recon); return S.reconRemark(S.reconPeriod(ok)); };
+    const o = { from: days[0].day, to: days[days.length - 1].day, days };
+    o.periodTxt = (mode, cut) => which === "p1" ? P1TXT + p1period() + "." :
+      `01–15.11: ${P1TXT}${p1period()}. 16–30.11: ` + R2M.remark(R2M.period(R2, mode, false)).replace(/ No trips reported \(strike\)\.$/, "");
+    o.note = (mode, cut) => (which === "p1" ? "01–15.11: lead of Designated / Undesignated = the VTS portal's lead (NIT lead report); Final = the SOP Daily Report's final as last accepted (GPS hauls on the haul's lead + justified trips)"
+      : `01–15.11: Final = the SOP Daily Report's final as last accepted (GPS hauls on the haul's lead + justified trips). 16–30.11: portal lead only (no odometer lead), no-GPS trips in ${mode === "low" ? "0-1 km" : "the contractor's reported slab"}`) + `. Over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}.`;
+    return o;
+  }
+  const api = { build, html, workbook, part1, uniform };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPMonth = api;
 })(typeof self !== "undefined" ? self : this);

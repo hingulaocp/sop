@@ -19,7 +19,7 @@
     const has = x.des !== null && x.des !== undefined;
     const des = has ? view(x.des, cut) : null, und = has ? view(x.und, cut) : null, tot = has ? des.map((v, i) => v + und[i]) : null;
     const fin = has ? view(x[mode], cut) : null, rep = view(x.rep, cut);
-    return { label, has, des, und, tot, rep, fin, dev: has ? rep.map((v, i) => dev(v, tot[i])) : rep.map(() => null), n: x.n || {}, mode, cut, x4: (has ? x.des[4] + x.und[4] : 0), r4: x.rep[4], f4: has ? x[mode][4] : 0 };
+    return { label, has, des, und, tot, rep, fin, dev: has ? rep.map((v, i) => dev(v, tot[i])) : rep.map(() => null), n: x.n || {}, txt: x.txt, mode, cut, x4: (has ? x.des[4] + x.und[4] : 0), r4: x.rep[4], f4: has ? x[mode][4] : 0 };
   }
   function addX(a, x) {
     const o = { rep: addA(a.rep, x.rep), n: Object.assign({}, a.n) };
@@ -30,14 +30,17 @@
   const empty = () => ({ rep: z(), des: null, und: null, low: null, crep: null, n: {} });
   function days(R2, mode, cut) {
     return R2.days.map(D => { let t = empty(); const b = SH.map(s => { t = addX(t, D.shifts[s]); return block("Shift " + s, D.shifts[s], mode, cut); });
-      b.push(block("Day", t, mode, cut)); return { day: D.day, blocks: b, missing: D.shifts.A.des === null }; });
+      t.txt = D.txt; b.push(block("Day", t, mode, cut)); return { day: D.day, blocks: b, missing: D.shifts.A.des === null }; });
   }
   function period(R2, mode, cut) {
     let t = empty(); for (const D of R2.days) for (const s of SH) t = addX(t, D.shifts[s]);
+    if (R2.periodTxt) t.txt = R2.periodTxt(mode, cut);
     return block("Total", t, mode, cut);
   }
   function remark(b) {
     if (!b.has) return "VTS Trip List for this day not received yet.";
+    const tail = () => (b.cut && (b.x4 || b.r4 || b.f4) ? ` 4-5 km slab cut off: ${b.x4} VTS, ${b.r4} reported and ${b.f4} final trips of 4-5 counted in 3-4.` : "") + (sum(b.rep) === 0 ? " No trips reported (strike)." : "");
+    if (b.txt) return b.txt + tail();   // part 1 (01–15.11, from the Lead-wise SOP page) and the whole-month total bring their own text
     const n = b.n, p = [`Final = ${n.des || 0} designated`];
     if (n.und_haul) p.push(`+ ${n.und_haul} undesignated trips that are whole hauls (missed as designated)`);
     if (n.missed) p.push(`+ ${n.missed} hauls on the GPS track with no VTS trip (portal-formula lead)`);
@@ -98,7 +101,7 @@
     const P = period(R2, mode, cut), nS = RSL.length, cR = 2 + nS + 1;
     ws.addRow([`${HEAD.mine} · ${HEAD.nit} · ${HEAD.contractor}`]).font = { bold: true, size: 13 };
     ws.addRow([`Trip Reconciliation — period summary ${dmy(R2.from)} to ${dmy(R2.to)}`]).font = { bold: true };
-    ws.addRow([`Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "low" ? "0-1 km" : "contractor's reported slab"}.`]);
+    ws.addRow([R2.note ? R2.note(mode, cut) : `Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "low" ? "0-1 km" : "contractor's reported slab"}.`]);
     ws.addRow([]);
     const h1 = ws.addRow(["", "Trips", ...RSL.map(x => x + " km"), "Total"]).number;
     const rows = [["A", "Designated", P.des], ["B", "Undesignated", P.und], ["C", "Total VTS trips (A + B)", P.tot], ["D", "Transporter reported", P.rep], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", P.fin]];

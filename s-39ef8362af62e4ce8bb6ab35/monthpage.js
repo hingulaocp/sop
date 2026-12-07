@@ -37,6 +37,15 @@
       const keep = () => { try { localStorage.setItem("sop-r2", JSON.stringify({ mode, cut })); } catch (e) { /* none */ } };
       document.getElementById("m-mode").addEventListener("change", e => { mode = e.target.value; keep(); render(); });
       document.getElementById("m-cut").addEventListener("change", e => { cut = e.target.checked; keep(); render(); });
+      const save = async (wb, name) => { const buf = await wb.xlsx.writeBuffer();
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name); };
+      const uni = which => async () => {   // the contractor's Uniform format, one sheet: 01–15.11 as last accepted, or the whole month (Aj 07.12.2026)
+        if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
+        try { const U = MM.uniform(DATA, EDITS || {}, which), sfx = `${cut ? "_4-5-cut-off" : ""}.xlsx`;
+          await save(window.SOPRecon2.workbook(window.ExcelJS, U, mode, cut, sign), which === "p1" ? `Trip_Reconciliation_NIT-185_01.11-15.11.2026_last-accepted${sfx}` : `Trip_Reconciliation_NIT-185_01.11-30.11.2026_noGPS-${mode === "low" ? "0-1km" : "contractor-slab"}${sfx}`);
+        } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } };
+      document.getElementById("b-dl-full").addEventListener("click", uni("month"));
+      document.getElementById("b-dl-p1").addEventListener("click", uni("p1"));
       document.getElementById("b-dl-month").addEventListener("click", async () => {
         if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
         try { const wb = MM.workbook(window.ExcelJS, B, sign); const buf = await wb.xlsx.writeBuffer();
