@@ -45,6 +45,11 @@
           await save(window.SOPRecon2.workbook(window.ExcelJS, U, MM.p2(mode), cut, sign, { single: which === "month" }), which === "p1" ? `Trip_Reconciliation_NIT-185_01.11-15.11.2026_${mode === "all" ? "all-noGPS-contract-lead" : "last-accepted"}${sfx}` : `Trip_Reconciliation_NIT-185_01.11-30.11.2026_${mode === "all" ? "all-noGPS-contract-lead" : mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab"}${sfx}`);
         } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } };
       document.getElementById("b-dl-full").addEventListener("click", uni("month"));
+      document.getElementById("b-dl-jr").addEventListener("click", async () => {   // Justification Register 01–30.11, same options (Aj 07.12.2026)
+        if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
+        try { const { wb } = MM.jrWorkbook(window.ExcelJS, DATA, EDITS || {}, mode, cut, sign);
+          await save(wb, `Justification_Register_NIT-185_01.11-30.11.2026_${mode === "all" ? "all-noGPS-contract-lead" : mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab"}${cut ? "_4-5-cut-off" : ""}.xlsx`);
+        } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } });
       document.getElementById("b-dl-p1").addEventListener("click", uni("p1"));
       document.getElementById("b-dl-month").addEventListener("click", async () => {
         if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }

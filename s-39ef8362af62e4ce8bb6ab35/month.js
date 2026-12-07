@@ -59,7 +59,7 @@
       <div class="row"><label>Lead of no-GPS trips <select id="m-mode"><option value="low" ${B.mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${B.mode === "crep" ? "selected" : ""}>Contractor's reported slab</option><option value="all" ${B.mode === "all" ? "selected" : ""}>All no-GPS trips at contract lead (both halves, no cap)</option></select></label>
       <label class="switch"><input type="checkbox" id="m-cut" ${B.cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
       <button class="primary" id="b-dl-month">Download monthly summary (Excel)</button></div></div>
-      <div class="row" style="margin-top:8px"><button id="b-dl-full">Download 01–30.11 on one sheet (Uniform format, Excel)</button><button id="b-dl-p1">Download 01–15.11 as last accepted (Uniform format, Excel)</button></div>
+      <div class="row" style="margin-top:8px"><button id="b-dl-full">Download 01–30.11 on one sheet (Uniform format, Excel)</button><button id="b-dl-p1">Download 01–15.11 (Uniform format, Excel)</button><button id="b-dl-jr">Download Justification Register 01–30.11 (Excel)</button></div>
       <p class="note">${esc(note(B))}</p>${B.missing.length ? `<p class="note"><b>VTS Trip List still to come for: ${B.missing.map(dmy).join(", ")}</b> — VTS and Final of those days are blank.</p>` : ""}</section>
       <section class="card"><h2>Lead-wise</h2>${lead(`${B.title} — month total`, B.M)}<h3>By part</h3><div class="grid2">${lead(`Part 1 · ${dmy(B.first)} to 15.11`, B.P1)}${lead(`Part 2 · 16.11 to ${dmy(B.last)}`, B.P2)}</div></section>
       <section class="card"><h2>Day-wise</h2>${dayTbl}${sig}</section>`;
@@ -134,6 +134,62 @@
       : `01–15.11: ${PT.trim()} 16–30.11: portal lead only (no odometer lead), no-GPS trips in ${mode === "low" ? "0-1 km" : "the contractor's reported slab"}`) + `. Over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}.`;
     return o;
   }
-  const api = { build, html, workbook, part1, uniform, p1edits, p2 };
+
+  // ---- Justification Register 01–30.11 on one sheet (Aj 07.12.2026): part 1 = the Lead-wise SOP page's register (last accepted, or with mode
+  // "all" every no-GPS trip in full at the contractor's lead); part 2 = every reported trip of a no-GPS tipper-shift (DATA.recon2.days[].jr), slab
+  // 0-1 ("low") or the contractor's reported lead. 4-5 counted in 3-4 when cut.
+  const RS5 = ["0-1", "1-2", "2-3", "3-4", "4-5"];
+  const slabOf = x => (x === null || x === undefined || x <= 1 ? "0-1" : RS5[Math.min(4, Math.ceil(x) - 1)]);
+  function jrRows(DATA, edits0, mode, cut) {
+    const fold = s => (cut && s === "4-5" ? "3-4" : s), out = [], E = p1edits(DATA, edits0, mode);
+    for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
+      const r = S.computeDay(D, S.editsFor(E, D.day));
+      for (const j of r.register) out.push({ day: D.day, shift: j.shift, fleet: j.fleet, reg: j.reg, reported: j.reported, gps: j.gps, included: j.included, slab: fold(j.slab), reason: j.reason, just: j.just || "", page: j.page || "" });
+    }
+    for (const D of (DATA.recon2 ? DATA.recon2.days : [])) for (const j of (D.jr || []).slice().sort((a, b) => (a.shift + a.fleet < b.shift + b.fleet ? -1 : 1)))
+      out.push({ day: D.day, shift: j.shift, fleet: j.fleet, reg: j.reg, reported: j.rep, gps: j.gps, included: j.rep, slab: fold(mode === "low" ? "0-1" : slabOf(j.lead)), reason: j.reason, just: "", page: "" });
+    out.sort((a, b) => (a.day + a.shift < b.day + b.shift ? -1 : a.day + a.shift > b.day + b.shift ? 1 : 0));
+    return out;
+  }
+  function jrWorkbook(ExcelJS, DATA, edits, mode, cut, signBlocks) {
+    const R = jrRows(DATA, edits, mode, cut), SLs = R2M.slabs(cut), NC = 13;
+    const wb = new ExcelJS.Workbook(); wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
+    const ws = wb.addWorksheet("Justification Register"), thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin };
+    const HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } }, YEL = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF2CC" } }, TF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF2F6" } };
+    const L = c => ws.getColumn(c).letter, days = [...new Set(R.map(r => r.day))].sort();
+    const all = []; for (let d = new Date(days[0] || "2026-11-01"); all.length < 31; d.setDate(d.getDate() + 1)) { const k = d.toISOString().slice(0, 10); if (k.slice(0, 7) !== (days[0] || "2026-11").slice(0, 7)) break; all.push(k); }
+    const line = (t, o) => { const r = ws.addRow([t]); ws.mergeCells(r.number, 1, r.number, NC); const c = r.getCell(1); if (o && o.size) c.font = { bold: true, size: o.size }; if (o && o.h) { r.height = o.h; c.alignment = { wrapText: true, vertical: "top" }; } return r; };
+    line(`MAHANADI COALFIELDS LIMITED — ${DATA.site}`, { size: 13 });
+    line(`JUSTIFICATION OF MISSING / UNACCOUNTED TRIPS — ${dmy(all[0])} to ${dmy(all[all.length - 1])}  (SOP 7: to be counter-signed)`, { size: 11 });
+    line("SOP: Updation of Loading & Un-loading Points in VTS Portal for OB Tippers and OB Reporting (MCL HQ, Production)");
+    line(`Report day 05:00 → next day 05:00        NIT: ${DATA.nit}        Contractor: ${DATA.contractor}`);
+    line((mode === "all" ? "Option: every reported trip of a tipper-shift with no GPS data is included in full at the contractor's reported lead (01–15.11 and 16–30.11, no cap)."
+      : "01–15.11: as last accepted on the Lead-wise SOP page (trips included capped at the shift's reported − GPS hauls; slab as chosen there). 16–30.11: all reported trips of tipper-shifts with no GPS data are included, as in the Final accepted; slab " + (mode === "low" ? "0-1 km (lowest)." : "= the contractor's reported lead."))
+      + (cut ? " The 4-5 km slab is cut off: its trips are counted in 3-4." : " Over 5 km in 4-5.") + " 17.11: strike, no trips reported.", { h: 32 });
+    ws.addRow([]); ws.addRow(["Summary — trips given on justification"]).font = { bold: true };
+    const h0 = ws.addRow(["Date", "Tipper-shifts", "Reported", "GPS hauls", "Trips included (+)", ...SLs.map(s => s + " km")]).number; ws.getRow(h0).height = 32;
+    const sm = (x, k) => x.reduce((a, r) => a + r[k], 0);
+    for (const d of all) { const x = R.filter(r => r.day === d); ws.addRow([dmy(d), x.length, sm(x, "reported"), sm(x, "gps"), sm(x, "included"), ...SLs.map(s => sm(x.filter(r => r.slab === s), "included"))]); }
+    const nS = 5 + SLs.length, f0 = h0 + 1, f1 = ws.rowCount, tr = ws.addRow(["TOTAL"]);
+    for (let c = 2; c <= nS; c++) { let v = 0; for (let r = f0; r <= f1; r++) v += ws.getCell(r, c).value || 0; tr.getCell(c).value = { formula: `SUM(${L(c)}${f0}:${L(c)}${f1})`, result: v }; }
+    for (let r = h0; r <= tr.number; r++) for (let c = 1; c <= nS; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (r === h0) { x.font = { bold: true }; x.fill = HF; } if (r === tr.number) { x.font = { bold: true }; x.fill = TF; } }
+    ws.addRow([]); ws.addRow(["Register — tipper-shift-wise"]).font = { bold: true };
+    const r0 = ws.addRow(["Sl.", "Date", "Shift", "Fleet No", "Reg No", "Reported", "GPS hauls", "Difference", "Trips included (+)", "Slab", "Reason", "Justification", "Bound register page"]).number; ws.getRow(r0).height = 42;
+    let sl = 0; const subs = [];
+    const totRow = (lab, x, f) => { const r = ws.addRow([lab]); ws.mergeCells(r.number, 1, r.number, 5);
+      [["reported", 6], ["gps", 7], [null, 8], ["included", 9]].forEach(([k, c]) => (r.getCell(c).value = { formula: f(c), result: k ? sm(x, k) : sm(x, "reported") - sm(x, "gps") }));
+      for (let c = 1; c <= NC; c++) { r.getCell(c).font = { bold: true }; r.getCell(c).fill = TF; } return r.number; };
+    for (const d of days) { const x = R.filter(r => r.day === d), a = ws.rowCount + 1;
+      for (const r of x) { const q = ws.addRow([++sl, dmy(d), r.shift, r.fleet, r.reg, r.reported, r.gps, r.reported - r.gps, r.included, r.slab, r.reason, r.just, r.page]); q.getCell(10).fill = YEL; }
+      const b = ws.rowCount; subs.push(totRow(`Total ${dmy(d)}`, x, c => `SUM(${L(c)}${a}:${L(c)}${b})`)); }
+    totRow(`GRAND TOTAL ${dmy(all[0])}–${dmy(all[all.length - 1])}`, R, c => subs.map(r => L(c) + r).join("+"));
+    for (let r = r0; r <= ws.rowCount; r++) for (let c = 1; c <= NC; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: c === 11 || c === 12 ? "left" : "center", vertical: "middle", wrapText: true }; if (r === r0) { x.font = { bold: true }; x.fill = HF; } }
+    ws.addRow([]); line("Only mismatches arising from technical reasons may be included (SOP 7). Each entry must be written in the bound-page register and counter-signed there; this sheet is the list to be signed against.", { h: 30 });
+    R2M.signRows(ws, NC, signBlocks, [[1, 3], [4, 5], [6, 8], [9, 10], [11, 11], [12, 13]]);
+    [12, 11, 10, 9, 12, 10, 9, 10, 10, 8, 40, 26, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${r0}:${r0}` };
+    return { wb, rows: R };
+  }
+  const api = { build, html, workbook, part1, uniform, p1edits, p2, jrRows, jrWorkbook };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPMonth = api;
 })(typeof self !== "undefined" ? self : this);
