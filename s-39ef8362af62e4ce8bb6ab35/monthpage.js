@@ -42,7 +42,7 @@
       const uni = which => async () => {   // the contractor's Uniform format, one sheet: 01–15.11 as last accepted, or the whole month (Aj 07.12.2026)
         if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
         try { const U = MM.uniform(DATA, EDITS || {}, which), sfx = `${cut ? "_4-5-cut-off" : ""}.xlsx`;
-          await save(window.SOPRecon2.workbook(window.ExcelJS, U, mode, cut, sign), which === "p1" ? `Trip_Reconciliation_NIT-185_01.11-15.11.2026_last-accepted${sfx}` : `Trip_Reconciliation_NIT-185_01.11-30.11.2026_noGPS-${mode === "low" ? "0-1km" : "contractor-slab"}${sfx}`);
+          await save(window.SOPRecon2.workbook(window.ExcelJS, U, mode, cut, sign, { single: which === "month" }), which === "p1" ? `Trip_Reconciliation_NIT-185_01.11-15.11.2026_last-accepted${sfx}` : `Trip_Reconciliation_NIT-185_01.11-30.11.2026_noGPS-${mode === "low" ? "0-1km" : "contractor-slab"}${sfx}`);
         } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } };
       document.getElementById("b-dl-full").addEventListener("click", uni("month"));
       document.getElementById("b-dl-p1").addEventListener("click", uni("p1"));

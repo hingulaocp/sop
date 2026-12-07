@@ -130,10 +130,10 @@
     return ws;
   }
   // ---- Excel (the Uniform Reconciliation Format: one sheet, a block of six rows per shift / day / period, signatures after each date)
-  function workbook(ExcelJS, R2, mode, cut, signBlocks) {
+  function workbook(ExcelJS, R2, mode, cut, signBlocks, opts) {   // opts.single (Aj 07.12.2026): one sheet only, period total at the top
     RSL = slabs(cut);
     const wb = new ExcelJS.Workbook(); wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
-    const SUM = summarySheet(wb, R2, mode, cut, signBlocks);
+    const single = !!(opts && opts.single), SUM = single ? null : summarySheet(wb, R2, mode, cut, signBlocks);
     const ws = wb.addWorksheet("Trip Reconciliation"); const nS = RSL.length, cS = 7, cR = cS + nS;
     const thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } };
     ws.addRow(["Name of the Mine", "NIT-No. ", "Contractor/ Transporter", "Date/Shift", null, "Trips", "Lead Distance (in Km)", ...Array(nS - 1).fill(null), "Remarks"]);
@@ -152,11 +152,14 @@
           if (k === 2 || k === 5) cell.font = { bold: true }; }
         for (let c = 1; c <= cR; c++) { const x = ws.getCell(r, c); x.border = BOX; if (c >= 5) x.alignment = { horizontal: c === 6 ? "left" : "center", vertical: "middle", wrapText: true }; } });
       [HEAD.mine, HEAD.nit, HEAD.contractor, dateTxt].forEach((v, i) => (ws.getCell(r0, i + 1).value = v)); ws.getCell(r0, cR).value = remark(b);
+      const need = Math.ceil(remark(b).length / 78) * 13 + 6;   // long remarks (part 1, whole period): rows tall enough that the text is not cut off
+      if (need > 6 * 24) for (let k = 0; k < 6; k++) ws.getRow(r0 + k).height = Math.ceil(need / 6);
       [1, 2, 3, 4, cR].forEach(c => { ws.mergeCells(r0, c, r0 + 5, c); ws.getCell(r0, c).alignment = { vertical: "middle", horizontal: c === cR ? "left" : "center", wrapText: true }; });
     };
     const sign = () => signRows(ws, cR, signBlocks);
+    if (single) { put(`${dmy(R2.from)} to ${dmy(R2.to)}\nPeriod total`, period(R2, mode, cut)); sign(); }
     for (const d of days(R2, mode, cut)) { for (const b of d.blocks) put(`${dmy(d.day)}\n${b.label}`, b); sign(); }
-    put(`${dmy(R2.from)} to ${dmy(R2.to)}\nPeriod total`, period(R2, mode, cut)); sign();
+    if (!single) { put(`${dmy(R2.from)} to ${dmy(R2.to)}\nPeriod total`, period(R2, mode, cut)); sign(); }
     void SUM;
     [18, 10, 20, 14, 4, 52].forEach((w, i) => (ws.getColumn(i + 1).width = w)); for (let i = 0; i < nS; i++) ws.getColumn(cS + i).width = 9; ws.getColumn(cR).width = 70;
     ws.views = [{ state: "frozen", ySplit: 2, xSplit: 6 }];
