@@ -27,13 +27,13 @@
     for (const D of DATA.days.slice().sort((a, b) => (a.day < b.day ? -1 : 1))) {
       const r = S.computeDay(D, S.editsFor(edits || {}, D.day)), bl = S.reconDay(D, r);
       const x = bl ? { des: V(bl[3].des), und: V(bl[3].und), rep: V(bl[3].rep), fin: V(bl[3].fin) } : { des: null, und: null, rep: z(), fin: null };
-      if (bl) { const q = bl[3].rem; x.rem = [q.just && `${q.just} no-GPS trips given (justified)`, q.noVts && `${q.noVts} GPS hauls with no VTS trip added`, q.raised && `${q.raised} VTS trips raised to the full-haul slab`, q.lowered && `${q.lowered} in a lower slab`, q.notHaul && `${q.notHaul} short moves not counted`, q.split && `${q.split} split hauls counted once`].filter(Boolean).join("; "); }
+      if (bl) x.rem = bl[3].rem.just ? `${bl[3].rem.just} no-GPS trips given (justified)` : "";   // day-wise remark: only this line (Aj 07.12.2026)
       if (bl) P1.ok.push([D, r]);
       add(P1, x); rows.push(Object.assign({ day: D.day, part: 1 }, x));
     }
     if (DATA.recon2) for (const d of R2M.days(DATA.recon2, p2(mode), cut)) {
       const b = d.blocks[3], n = b.n, x = { des: b.des, und: b.und, rep: b.rep, fin: b.fin };
-      if (b.has) x.rem = [n.nogps && `${n.nogps} no-GPS trips given (justified)`, n.missed && `${n.missed} GPS hauls with no VTS trip added`, n.und_haul && `${n.und_haul} undesignated whole hauls added`, n.cut && `${n.cut} designated trips with lead cut short`, n.und_nothaul && `${n.und_nothaul} undesignated short moves not counted`, n.und_piece && `${n.und_piece} undesignated pieces of a designated haul not counted`].filter(Boolean).join("; ");
+      if (b.has) x.rem = n.nogps ? `${n.nogps} no-GPS trips given (justified)` : "";
       add(P2, x); rows.push(Object.assign({ day: d.day, part: 2 }, x));
     }
     rows.forEach(x => { x.tot = x.des ? addA(x.des, x.und) : null; });
