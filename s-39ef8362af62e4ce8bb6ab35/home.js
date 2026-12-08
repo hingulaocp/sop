@@ -31,25 +31,25 @@
   }
 
   // daily chart: final accepted (bars) against contractor reported (tick), one y-axis, trips per day
-  function chart(B) {
-    const rows = B.rows, n = rows.length, W = 960, H = 240, L = 48, R = 8, T = 12, Bt = 28, pw = W - L - R, ph = H - T - Bt;
-    const max = Math.max(1, ...rows.map(r => Math.max(sum(r.rep), sum(r.fin || [])))), step = Math.pow(10, Math.floor(Math.log10(max))) * (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 2 : 1), top = Math.ceil(max / step) * step;
+  function chart(rows, title, link) {   // rows: { day, f (final), rp (reported), part, has }
+    const n = rows.length, W = 960, H = 240, L = 48, R = 8, T = 12, Bt = 28, pw = W - L - R, ph = H - T - Bt;
+    const max = Math.max(1, ...rows.map(r => Math.max(r.rp, r.f))), step = Math.pow(10, Math.floor(Math.log10(max))) * (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 2 : 1), top = Math.ceil(max / step) * step;
     const y = v => T + ph - (v / top) * ph, bw = pw / n, bar = Math.max(4, Math.min(18, bw - 6));
     let g = "";
     for (let v = 0; v <= top; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${v.toLocaleString("en-IN")}</text>`;
-    const split = rows.findIndex(r => r.part === 2);
+    const split = rows.findIndex(r => r.part === 2), hasRep = rows.some(r => r.rp);
     if (split > 0) g += `<line x1="${L + split * bw}" x2="${L + split * bw}" y1="${T}" y2="${T + ph}" class="split"/><text x="${L + split * bw + 4}" y="${T + 10}" class="ax">Part 2</text><text x="${L + 4}" y="${T + 10}" class="ax">Part 1</text>`;
     rows.forEach((r, i) => {
-      const x = L + i * bw + bw / 2, f = sum(r.fin || []), rp = sum(r.rep), tip = `${dm(r.day)}.${r.day.slice(0, 4)}: final ${f.toLocaleString("en-IN")} · reported ${rp.toLocaleString("en-IN")}${r.fin ? "" : " · VTS Trip List not received"}${rp ? "" : " · no trips reported"}`;
+      const x = L + i * bw + bw / 2, f = r.f, rp = r.rp, tip = `${dm(r.day)}.${r.day.slice(0, 4)}: final ${f.toLocaleString("en-IN")}${hasRep ? ` · reported ${rp.toLocaleString("en-IN")}` : ""}${r.has ? "" : " · VTS Trip List not received"}${hasRep && !rp ? " · no trips reported" : ""}`;
       if (f) g += `<path class="fin" d="M${x - bar / 2},${y(0)} V${y(f) + 3} q0,-3 3,-3 h${bar - 6} q3,0 3,3 V${y(0)} Z"/>`;
       if (rp) g += `<line class="rep" x1="${x - bar / 2 - 3}" x2="${x + bar / 2 + 3}" y1="${y(rp)}" y2="${y(rp)}"/>`;
-      if (i % 5 === 0 || i === n - 1) g += `<text x="${x}" y="${H - 8}" text-anchor="middle" class="ax">${dm(r.day)}</text>`;
+      if (n <= 12 || i % 5 === 0 || i === n - 1) g += `<text x="${x}" y="${H - 8}" text-anchor="middle" class="ax">${dm(r.day)}</text>`;
       g += `<rect class="hit" x="${L + i * bw}" y="${T}" width="${bw}" height="${ph}"><title>${esc(tip)}</title></rect>`;
     });
     g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="base"/>`;
-    return `<figure class="chart"><figcaption><b>Trips per day</b><span class="legend"><span><i class="sw fin"></i>Final accepted</span><span><i class="sw rep"></i>Contractor reported</span></span></figcaption>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Final accepted and contractor reported trips for each day of ${esc(B.title)}">${g}</svg>
-      <p class="note">Point at a day for its figures. The day-by-day table is on the <a href="recon-month.html">monthly summary</a>.</p></figure>`;
+    return `<figure class="chart"><figcaption><b>Trips per day</b><span class="legend"><span><i class="sw fin"></i>Final accepted</span>${hasRep ? '<span><i class="sw rep"></i>Contractor reported</span>' : ""}</span></figcaption>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trips per day, ${esc(title)}">${g}</svg>
+      <p class="note">Point at a day for its figures. The day-by-day table is on the ${link}.</p></figure>`;
   }
 
   function downloads(key) {
@@ -67,6 +67,25 @@
       </div></section>`;
   }
 
+  function decSection(M, DATA, cut) {
+    const B = window.SOPDec.build(DATA.dec, cut), dd = B.DR.filter(x => x.has), T = k => sum(dd.map(x => x[k]));
+    const reports = M.groups.map(g => `<div class="rgroup"><h3>${esc(g.title)}</h3>${g.items.filter(i => !/^\.\/#/.test(i.href)).map(i => `<a class="rlink" href="${esc(i.href)}"><b>${esc(i.t)}</b>${i.d ? `<small>${esc(i.d)}</small>` : ""}</a>`).join("")}</div>`).join("");
+    return `<section class="month" id="m-${M.key}">
+      <div class="sechead"><h2>${esc(M.label)}</h2><span class="pill edit">${esc(M.status)}</span><span class="muted">${esc(B.from.split("-").reverse().join("."))} to ${esc(B.to.split("-").reverse().join("."))}</span></div>
+      <div class="banner"><b>Contractor's Tipper Data for December awaited.</b><span>Reported trips, the deviation and the trips of tippers with no GPS data come in when it is posted. The figures below are the VTS side.</span></div>
+      <div class="kpis">
+        <div class="kpi"><span>VTS trips</span><b>${fmt(T("tot"))}</b><small>${fmt(T("des"))} designated · ${fmt(T("und"))} undesignated</small></div>
+        <div class="kpi hero"><span>Final accepted (VTS side)</span><b>${fmt(T("fin"))}</b><small>before no-GPS trips</small></div>
+        <div class="kpi"><span>Contractor reported</span><b class="muted">–</b><small>Tipper Data awaited</small></div>
+        <div class="kpi"><span>Days in</span><b>${dd.length}</b><small>${esc(dd.map(x => dm(x.day)).join(", "))}</small></div>
+      </div>
+      <section class="card">${chart(B.DR.map(x => ({ day: x.day, f: x.fin || 0, rp: 0, part: 1, has: x.has })), M.label, '<a href="recon-dec.html">December page</a>')}</section>
+      <section class="card"><div class="sechead"><h2>Pages and reports</h2></div><div class="rgrid">${reports}</div></section>
+      <section class="card" id="dl-${M.key}"><div class="sechead"><h2>Downloads · ${esc(M.label)}</h2><span class="muted">Excel, built in this browser from the locked data</span></div>
+        <p class="note">Uses the 4-5 km cut-off option of the November downloads below.</p>
+        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>VTS side, period total, day-wise and each day</small></button></div></section>
+    </section>`;
+  }
   function monthSection(M, B) {
     if (!B) return `<section class="card month wait" id="m-${M.key}"><div class="sechead"><h2>${esc(M.label)}</h2><span class="pill">${esc(M.status)}</span></div>
       <p>December has started. This section fills in, with the same pages and downloads as November, once the month's data is posted:</p>
@@ -86,7 +105,7 @@
         <a class="part" href="sop.html?tab=rec"><span class="pill ok">Submitted</span><b>Part 1 · 01–15.11</b><span>Final <strong>${fmt(p1f)}</strong> of ${fmt(p1r)} reported</span><small>Kept exactly as submitted</small></a>
         <a class="part" href="recon-16-30.html"><span class="pill">Prepared</span><b>Part 2 · 16–30.11</b><span>Final <strong>${fmt(p2f)}</strong> of ${fmt(p2r)} reported</span><small>Portal lead, no odometer lead</small></a>
       </div>
-      <section class="card">${chart(B)}</section>
+      <section class="card">${chart(B.rows.map(r => ({ day: r.day, f: sum(r.fin || []), rp: sum(r.rep), part: r.part, has: !!r.fin })), B.title, '<a href="recon-month.html">monthly summary</a>')}</section>
       <section class="card"><div class="sechead"><h2>Pages and reports</h2></div><div class="rgrid">${reports}</div></section>
       ${downloads(M.key)}
     </section>`;
@@ -101,7 +120,7 @@
       const B = MM.build(DATA, EDITS || {}, mode, cut); months.forEach(x => { if (x.M.key === "2026-11") x.B = B; });
       app.innerHTML = `<header class="top"><div><h1>Dashboard</h1><div class="sub">${esc(P.site)} · ${esc(P.nit)} · ${esc(P.contractor)} · OB tipper trips, VTS against contractor</div></div><div class="actions">${themes()}</div></header>
         <nav class="mnav" aria-label="Months">${months.map(({ M }) => `<a href="#m-${M.key}"><span class="dot${M.state === "wait" ? " wait" : ""}"></span>${esc(M.label)}<small>${esc(M.status)}</small></a>`).join("")}</nav>
-        ${months.map(({ M, B }) => monthSection(M, B)).join("")}`;
+        ${months.map(({ M, B }) => (M.key === "2026-12" && DATA.dec ? decSection(M, DATA, cut) : monthSection(M, B))).join("")}`;
       app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); render(); }));
       const ms = document.getElementById("d-mode"), cs = document.getElementById("d-cut");
       ms.value = mode; cs.checked = cut;
@@ -116,6 +135,7 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name); };
     // the same builders and file names as the monthly and 16–30.11 pages (monthpage.js, recon2page.js)
     async function dl(which, B) {
+      if (which === "dec") { try { await window.SOPDec.download(DATA, cut); } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } return; }
       if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
       const lead = mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab", sfx = cut ? "_4-5-cut-off" : "";
       try {
