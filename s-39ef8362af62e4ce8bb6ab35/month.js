@@ -196,11 +196,15 @@
     line("An undesignated VTS trip is accepted only when it is the one VTS trip of a whole haul seen on the GPS track (loaded at a face, tipped at a dump) and no designated trip exists for that haul. Undesignated trips that are part of a designated trip's haul, or short moves that are not hauls, are not accepted and are not listed. Slab: 01–15.11 as submitted (lead of the haul); 16–30.11 the VTS portal's distance" + (cut ? "; 4-5 counted in 3-4." : "."), { h: 44 });
     ws.addRow([]); ws.addRow(["Summary"]).font = { bold: true };
     const sm = (x, s) => x.filter(r => !s || r.slab === s).length;
-    const h0 = ws.addRow(["Date", "Undesignated trips accepted", ...SLs.map(s => s + " km")]).number; ws.getRow(h0).height = 30;
-    for (const d of all) { const x = R.filter(r => r.day === d); ws.addRow([dmy(d), sm(x), ...SLs.map(s => sm(x, s))]); }
+    // day-wise (Aj 08.12.2026): VTS undesignated trips, how many were accepted as GPS hauls and why the rest were not; GPS hauls with no VTS trip
+    const US = DATA.undSum || {}, sc = 7 + SLs.length, nv = {};   // 01–15.11: GPS hauls with no VTS trip as submitted (SOP remark noVts)
+    for (const D of DATA.days) if (D.recon) nv[D.day] = ["A", "B", "C"].reduce((a, s) => a + ((D.recon.shifts[s].rem || {}).noVts || 0), 0);
+    const h0 = ws.addRow(["Date", "VTS undesignated trips", "Accepted — whole haul on GPS (listed below)", "Not accepted — part of a designated trip's haul", "Not accepted — short move, not a haul", "Check (B − C − D − E)", "GPS hauls with no VTS trip (added separately)", ...SLs.map(s => "Accepted " + s + " km")]).number; ws.getRow(h0).height = 58;
+    for (const d of all) { const x = R.filter(r => r.day === d), u = US[d] || {}; const q = ws.addRow([dmy(d), u.und || 0, sm(x), u.piece || 0, u.nothaul || 0, null, d in nv ? nv[d] : u.missed || 0, ...SLs.map(s => sm(x, s))]);
+      q.getCell(6).value = { formula: `B${q.number}-C${q.number}-D${q.number}-E${q.number}`, result: (u.und || 0) - sm(x) - (u.piece || 0) - (u.nothaul || 0) }; }
     const f0 = h0 + 1, f1 = ws.rowCount, tr = ws.addRow(["TOTAL"]);
-    for (let c = 2; c <= 2 + SLs.length; c++) tr.getCell(c).value = { formula: `SUM(${L(c)}${f0}:${L(c)}${f1})`, result: c === 2 ? R.length : sm(R, SLs[c - 3]) };
-    for (let r = h0; r <= tr.number; r++) for (let c = 1; c <= 2 + SLs.length; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (r === h0) { x.font = { bold: true }; x.fill = HF; } if (r === tr.number) { x.font = { bold: true }; x.fill = TF; } }
+    for (let c = 2; c <= sc; c++) { let v = 0; for (let r = f0; r <= f1; r++) { const x = ws.getCell(r, c).value; v += typeof x === "number" ? x : (x && x.result) || 0; } tr.getCell(c).value = { formula: `SUM(${L(c)}${f0}:${L(c)}${f1})`, result: v }; }
+    for (let r = h0; r <= tr.number; r++) for (let c = 1; c <= sc; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (r === h0) { x.font = { bold: true }; x.fill = HF; } if (r === tr.number) { x.font = { bold: true }; x.fill = TF; } }
     ws.addRow([]); ws.addRow(["List — trip-wise"]).font = { bold: true };
     const r0 = ws.addRow(["Sl.", "Date", "Shift", "Fleet No", "Reg No", "VTS start", "VTS end", "VTS source → destination", "VTS distance (km)", "Slab", "Haul on the GPS track", "Reason"]).number; ws.getRow(r0).height = 32;
     let sl = 0;
