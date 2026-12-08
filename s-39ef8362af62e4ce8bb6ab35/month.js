@@ -176,6 +176,44 @@
     out.sort((a, b) => (a.day + a.shift < b.day + b.shift ? -1 : a.day + a.shift > b.day + b.shift ? 1 : 0));
     return out;
   }
+
+  // ---- undesignated VTS trips accepted in the final (Aj 08.12.2026): the only VTS trip of a whole haul on the GPS track, with the reason
+  // why the VTS could not designate it. 01–15.11 (DATA.und1, slab of the haul as submitted) and 16–30.11 (recon2.days[].und, portal slab).
+  function undRows(DATA, cut) {
+    const fold = s => (cut && s === "4-5" ? "3-4" : s), out = [];
+    for (const d of Object.keys(DATA.und1 || {}).sort()) for (const r of DATA.und1[d]) out.push(Object.assign({ day: d }, r, { slab: fold(r.slab) }));
+    for (const D of (DATA.recon2 ? DATA.recon2.days : [])) for (const r of D.und || []) out.push(Object.assign({ day: D.day }, r, { slab: fold(r.slab) }));
+    return out;
+  }
+  function undSheet(wb, DATA, cut, signBlocks, all) {
+    const R = undRows(DATA, cut), SLs = R2M.slabs(cut), NC = 12, ws = wb.addWorksheet("Undesignated trips accepted");
+    const thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, L = c => ws.getColumn(c).letter;
+    const HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } }, TF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF2F6" } };
+    const line = (t, o) => { const r = ws.addRow([t]); ws.mergeCells(r.number, 1, r.number, NC); const c = r.getCell(1); if (o && o.size) c.font = { bold: true, size: o.size }; if (o && o.h) { r.height = o.h; c.alignment = { wrapText: true, vertical: "top" }; } return r; };
+    line(`MAHANADI COALFIELDS LIMITED — ${DATA.site}`, { size: 13 });
+    line(`UNDESIGNATED VTS TRIPS ACCEPTED — ${dmy(all[0])} to ${dmy(all[all.length - 1])}  (SOP 7: to be counter-signed)`, { size: 11 });
+    line(`NIT: ${DATA.nit}        Contractor: ${DATA.contractor}        Report day 05:00 → next day 05:00`);
+    line("An undesignated VTS trip is accepted only when it is the one VTS trip of a whole haul seen on the GPS track (loaded at a face, tipped at a dump) and no designated trip exists for that haul. Undesignated trips that are part of a designated trip's haul, or short moves that are not hauls, are not accepted and are not listed. Slab: 01–15.11 as submitted (lead of the haul); 16–30.11 the VTS portal's distance" + (cut ? "; 4-5 counted in 3-4." : "."), { h: 44 });
+    ws.addRow([]); ws.addRow(["Summary"]).font = { bold: true };
+    const sm = (x, s) => x.filter(r => !s || r.slab === s).length;
+    const h0 = ws.addRow(["Date", "Undesignated trips accepted", ...SLs.map(s => s + " km")]).number; ws.getRow(h0).height = 30;
+    for (const d of all) { const x = R.filter(r => r.day === d); ws.addRow([dmy(d), sm(x), ...SLs.map(s => sm(x, s))]); }
+    const f0 = h0 + 1, f1 = ws.rowCount, tr = ws.addRow(["TOTAL"]);
+    for (let c = 2; c <= 2 + SLs.length; c++) tr.getCell(c).value = { formula: `SUM(${L(c)}${f0}:${L(c)}${f1})`, result: c === 2 ? R.length : sm(R, SLs[c - 3]) };
+    for (let r = h0; r <= tr.number; r++) for (let c = 1; c <= 2 + SLs.length; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (r === h0) { x.font = { bold: true }; x.fill = HF; } if (r === tr.number) { x.font = { bold: true }; x.fill = TF; } }
+    ws.addRow([]); ws.addRow(["List — trip-wise"]).font = { bold: true };
+    const r0 = ws.addRow(["Sl.", "Date", "Shift", "Fleet No", "Reg No", "VTS start", "VTS end", "VTS source → destination", "VTS distance (km)", "Slab", "Haul on the GPS track", "Reason"]).number; ws.getRow(r0).height = 32;
+    let sl = 0;
+    for (const d of all) { const x = R.filter(r => r.day === d); if (!x.length) continue;
+      for (const r of x) ws.addRow([++sl, dmy(d), r.shift, r.fleet, r.reg, r.start.slice(11), r.end.slice(11), `${r.src || "--"} → ${r.dst || "--"}`, r.km, r.slab, r.route.replace(/U-|place /g, m => (m === "U-" ? "unmapped " : "unmapped place ")), r.reason]).height = 34;
+      const t = ws.addRow([`Total ${dmy(d)}: ${x.length} undesignated trips accepted`]); ws.mergeCells(t.number, 1, t.number, NC); t.font = { bold: true }; t.getCell(1).fill = TF; }
+    const g = ws.addRow([`GRAND TOTAL: ${R.length} undesignated trips accepted`]); ws.mergeCells(g.number, 1, g.number, NC); g.font = { bold: true }; g.getCell(1).fill = TF;
+    for (let r = r0; r <= ws.rowCount; r++) for (let c = 1; c <= NC; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: [8, 11, 12].includes(c) ? "left" : "center", vertical: "middle", wrapText: true }; if (r === r0) { x.font = { bold: true }; x.fill = HF; } }
+    R2M.signRows(ws, NC, signBlocks, [[1, 3], [4, 5], [6, 7], [8, 9], [10, 11], [12, 12]]);
+    [11, 11, 6, 9, 12, 8, 8, 28, 9, 7, 30, 62].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${r0}:${r0}` };
+    return R;
+  }
   function jrWorkbook(ExcelJS, DATA, edits, mode, cut, signBlocks) {
     const R = jrRows(DATA, edits, mode, cut), SLs = R2M.slabs(cut), NC = 13;
     const wb = new ExcelJS.Workbook(); wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
@@ -213,7 +251,8 @@
     R2M.signRows(ws, NC, signBlocks, [[1, 3], [4, 5], [6, 8], [9, 10], [11, 11], [12, 13]]);
     [12, 11, 10, 9, 12, 10, 9, 10, 10, 8, 34, 44, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
     ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${r0}:${r0}` };
-    return { wb, rows: R };
+    const U = undSheet(wb, DATA, cut, signBlocks, all);
+    return { wb, rows: R, und: U };
   }
   const api = { build, html, workbook, part1, uniform, p1edits, p2, jrRows, jrWorkbook };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPMonth = api;
