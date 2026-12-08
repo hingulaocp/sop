@@ -54,7 +54,8 @@
   let saved = JSON.stringify(E);
   let r2mode = "low";   // Reconciliation part 2 (16–30.11): lead of no-GPS trips, "low" (0-1 km) or "crep" (contractor's slab)
   let showGps = false;   // Reconciliation tab: GPS hauls row (internal, hidden before sending)
-  let tab = "sop", page = 0, filt = { q: "", shift: "", slab: "", edited: false };
+  const TABS = ["sop", "rec", "just", "over", "clu", "trips", "tw", "rev", "nc", "sign", "chg"];   // ?tab= opens a tab (portal menu, Aj 08.12.2026)
+  let tab = (() => { try { const t = new URLSearchParams(location.search).get("tab"); return TABS.includes(t) ? t : "sop"; } catch (e) { return "sop"; } })(), page = 0, filt = { q: "", shift: "", slab: "", edited: false };
   let caps = { artifact: null, downloads: null }, readOnly = false, busy = false, lastCopy = "";
   const dirty = () => JSON.stringify(E) !== saved;
   const sel = () => { const h = location.hash.replace("#", ""); const m = h.match(/^d-(\d{4}-\d{2}-\d{2})$/); return m && BYDAY[m[1]] ? [BYDAY[m[1]]] : DAYS; };
@@ -114,6 +115,7 @@
     else if (tab === "chg") h += changesCard();
     app.innerHTML = h; bind();
   }
+  function tabUrl() { try { const u = new URL(location.href); if (tab === "sop") u.searchParams.delete("tab"); else u.searchParams.set("tab", tab); history.replaceState(null, "", u); } catch (e) { /* none */ } }
   function restoreBanner() {
     if (VIEW) return "";
     let d = null; try { d = JSON.parse(localStorage.getItem("sop-draft") || "null"); } catch (e) { d = null; }
@@ -328,12 +330,12 @@
   function bind() {
     bindTheme(render);
     if (VIEW) {
-      app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; page = 0; render(); })); bindRecon();
+      app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; page = 0; tabUrl(); render(); })); bindRecon();
       app.querySelectorAll('[data-act]').forEach(el => { if (el.dataset.act === "pg") el.addEventListener("click", () => { page = Number(el.dataset.p); render(); }); else if (el.tagName === "BUTTON") el.remove(); else el.disabled = true; });
       ["f-q", "f-shift", "f-slab", "f-ed"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("change", () => { filt.q = (document.getElementById("f-q") || {}).value || ""; filt.shift = (document.getElementById("f-shift") || {}).value || ""; filt.slab = (document.getElementById("f-slab") || {}).value || ""; filt.edited = !!(document.getElementById("f-ed") || {}).checked; page = 0; render(); }); });
       document.getElementById("b-dl").addEventListener("click", download); return;
     }
-    app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; page = 0; render(); })); bindRecon();
+    app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; page = 0; tabUrl(); render(); })); bindRecon();
     const on = (sel, ev, fn) => app.querySelectorAll(sel).forEach(el => el.addEventListener(ev, () => fn(el)));
     on('[data-act="g-just"]', "change", el => change(["global", "justified"], el.checked ? undefined : false, `All days: trips given — justified ${el.checked ? "included" : "switched off"}`));
     on('[data-act="g-lead"]', "change", el => change(["global", "jrLead"], el.value === "reported" ? undefined : el.value, `All days: justified trips in ${el.value === "low" ? "the lowest slab (0-1 km)" : "the contractor's reported slab"}`));

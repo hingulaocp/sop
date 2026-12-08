@@ -32,7 +32,7 @@
     try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); if (o.mode === "crep" || o.mode === "all") mode = "crep"; cut = !!o.cut; } catch (e) { /* none */ }
     const render = () => {
       const B = MM.build(DATA, EDITS || {}, mode, cut);
-      app.innerHTML = `<header class="top"><div><h1>Trip Reconciliation — monthly summary</h1><div class="sub">${esc(DATA.site)} · ${esc(DATA.nit)} · ${esc(DATA.contractor)} · days on the <a href="./">Lead-wise SOP page</a> (part 1) and the <a href="recon-16-30.html">16–30.11 page</a> (part 2)</div></div><div class="actions">${themes()}</div></header>` + MM.html(B, esc, fmt, sign);
+      app.innerHTML = `<header class="top"><div><h1>Trip Reconciliation — monthly summary</h1><div class="sub">${esc(DATA.site)} · ${esc(DATA.nit)} · ${esc(DATA.contractor)} · days on the <a href="sop.html">Lead-wise SOP page</a> (part 1) and the <a href="recon-16-30.html">16–30.11 page</a> (part 2)</div></div><div class="actions">${themes()}</div></header>` + MM.html(B, esc, fmt, sign);
       app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); render(); }));
       const keep = () => { try { localStorage.setItem("sop-r2", JSON.stringify({ mode, cut })); } catch (e) { /* none */ } };
       document.getElementById("m-mode").addEventListener("change", e => { mode = e.target.value; keep(); render(); });
