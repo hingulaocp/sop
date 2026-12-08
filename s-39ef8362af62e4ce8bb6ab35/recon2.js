@@ -56,24 +56,25 @@
     return s;
   }
   // ---- page
-  function html(R2, mode, cut, esc, fmt, signBlocks) {
+  function html(R2, mode, cut, esc, fmt, signBlocks, opts) {   // opts (08.12.2026, December): { title, dl, note } — default part 2 of November
+    opts = opts || {};
     RSL = slabs(cut);
     const row = (lab, v, cls) => `<tr class="${cls || ""}"><td class="l">${lab}</td>${(v || RSL.map(() => null)).map(x => `<td>${x === null || x === undefined ? "–" : typeof x === "string" ? x : fmt(x)}</td>`).join("")}<td>${v ? fmt(sum(v.map(x => (typeof x === "number" ? x : 0)))) : "–"}</td></tr>`;
-    const tbl = (title, bl) => `<div class="tablewrap"><table><thead><tr><th class="l" colspan="${RSL.length + 2}">${esc(title)}</th></tr><tr><th class="l">${esc(HEAD.mine)} · ${HEAD.nit} · ${esc(HEAD.contractor)}</th>${RSL.map(s => `<th>${s} km</th>`).join("")}<th>Total</th></tr></thead><tbody>${bl.map(b =>
-      `<tr><td class="l" colspan="${RSL.length + 2}"><b>${esc(b.label)}</b> <span class="note">${esc(remark(b))}</span></td></tr>` +
+    const tbl = (title, bl) => `<div class="tablewrap scroll"><table><thead><tr><th class="l" colspan="${RSL.length + 2}">${esc(title)}</th></tr><tr><th class="l">${esc(HEAD.mine)} · ${HEAD.nit} · ${esc(HEAD.contractor)}</th>${RSL.map(s => `<th>${s} km</th>`).join("")}<th>Total</th></tr></thead><tbody>${bl.map(b =>
+      `<tr><td class="l" style="white-space:normal" colspan="${RSL.length + 2}"><b>${esc(b.label)}</b> <span class="note">${esc(remark(b))}</span></td></tr>` +
       row("A · Designated", b.des) + row("B · Undesignated", b.und) + row("C · Total VTS trips (A + B)", b.tot, "tot") + row("D · Transporter reported", b.rep) +
       `<tr><td class="l">E · % Deviation (D − C) ÷ C × 100</td>${b.dev.map(x => `<td>${x === null ? "–" : x.toFixed(2)}</td>`).join("")}<td>${b.has && sum(b.tot) ? ((sum(b.rep) - sum(b.tot)) * 100 / sum(b.tot)).toFixed(2) : "–"}</td></tr>` +
       row("F · Final accepted (after reconciliation)", b.fin, "tot")).join("")}</tbody></table></div>`;
     const sig = `<div class="sigs" style="margin-top:14px">${signBlocks.map(b => `<div class="sig"><div class="line">Signature · Name · Date</div><div class="role">${esc(b.role)}</div><div class="org">${esc(b.org)}</div></div>`).join("")}</div>`;
     const D = days(R2, mode, cut), miss = D.filter(d => d.missing).map(d => dmy(d.day));
-    let h = `<section class="card"><div class="row" style="justify-content:space-between"><h2>Trip Reconciliation — part 2, ${dmy(R2.from)} to ${dmy(R2.to)}</h2>
+    let h = `<section class="card"><div class="row" style="justify-content:space-between"><h2>${opts.title || "Trip Reconciliation — part 2"}, ${dmy(R2.from)} to ${dmy(R2.to)}</h2>
       <div class="row"><label>Lead of trips of tippers with no GPS data <select id="r2-mode"><option value="low" ${mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${mode === "crep" ? "selected" : ""}>Contractor's reported slab</option></select></label>
       <label class="switch"><input type="checkbox" id="r2-cut" ${cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
-      <button class="primary" id="b-dl-rec2">Download part 2 (Excel)</button></div></div>
-      <p class="note">Lead: the VTS portal's own figure (no odometer lead this period), slab lower &lt; lead ≤ upper, over 5 km counted in 4-5${cut ? " — 4-5 cut off: over 4 km counted in 3-4" : ""}. Shift by trip start. Final accepted = designated trips + undesignated trips that are whole hauls the VTS left undesignated + hauls on the GPS track with no VTS trip + reported trips of tippers with no GPS data (lead as chosen above). Undesignated trips that are part of a designated trip's haul, and short moves, are not added. Strike: no work reported on 16.11 B/C, 17.11, 18.11 A, 19.11 B/C, 20.11.</p>
+      <button class="primary" id="b-dl-rec2">${opts.dl || "Download part 2 (Excel)"}</button></div></div>
+      <p class="note">Lead: the VTS portal's own figure (no odometer lead this period), slab lower &lt; lead ≤ upper, over 5 km counted in 4-5${cut ? " — 4-5 cut off: over 4 km counted in 3-4" : ""}. Shift by trip start. Final accepted = designated trips + undesignated trips that are whole hauls the VTS left undesignated + hauls on the GPS track with no VTS trip + reported trips of tippers with no GPS data (lead as chosen above). Undesignated trips that are part of a designated trip's haul, and short moves, are not added.${opts.note !== undefined ? opts.note : " Strike: no work reported on 16.11 B/C, 17.11, 18.11 A, 19.11 B/C, 20.11."}</p>
       ${miss.length ? `<p class="note"><b>VTS Trip List still to come for: ${miss.join(", ")}</b> — VTS and Final rows of those days are blank.</p>` : ""}</section>`;
     const DR = dayRows(R2, mode, cut), P = period(R2, mode, cut), PT = { des: sum(P.des || []), und: sum(P.und || []), tot: sum(P.tot || []), rep: sum(P.rep), fin: sum(P.fin || []) };
-    const sumTbl = `<div class="tablewrap"><table><thead><tr><th class="l">Date</th><th>VTS designated</th><th>VTS undesignated</th><th>Total VTS</th><th>Reported</th><th>% Deviation</th><th>Final accepted</th><th class="l">Remark</th></tr></thead><tbody>${DR.map(x =>
+    const sumTbl = `<div class="tablewrap scroll"><table><thead><tr><th class="l">Date</th><th>VTS designated</th><th>VTS undesignated</th><th>Total VTS</th><th>Reported</th><th>% Deviation</th><th>Final accepted</th><th class="l">Remark</th></tr></thead><tbody>${DR.map(x =>
       `<tr><td class="l">${dmy(x.day)}</td><td>${x.des === null ? "–" : fmt(x.des)}</td><td>${x.und === null ? "–" : fmt(x.und)}</td><td>${x.tot === null ? "–" : fmt(x.tot)}</td><td>${fmt(x.rep)}</td><td>${x.dev === null ? "–" : x.dev.toFixed(2)}</td><td>${x.fin === null ? "–" : fmt(x.fin)}</td><td class="l note">${x.des === null ? "VTS Trip List not received yet" : x.rep === 0 ? "Strike — no trips reported" : ""}</td></tr>`).join("")}
       <tr class="tot"><td class="l">Total</td><td>${fmt(PT.des)}</td><td>${fmt(PT.und)}</td><td>${fmt(PT.tot)}</td><td>${fmt(PT.rep)}</td><td>${PT.tot ? ((PT.rep - PT.tot) * 100 / PT.tot).toFixed(2) : "–"}</td><td>${fmt(PT.fin)}</td><td></td></tr></tbody></table></div>`;
     h += `<section class="card"><h2>Period summary ${dmy(R2.from)} to ${dmy(R2.to)}</h2>${tbl(`Lead-wise, ${dmy(R2.from)} to ${dmy(R2.to)}`, [P])}<h3>Day-wise</h3>${sumTbl}${sig}</section>`;

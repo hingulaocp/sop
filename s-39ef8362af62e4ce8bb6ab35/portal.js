@@ -8,10 +8,10 @@
     nit: "NIT-185",
     contractor: "Ajantha BLAPPL (JV)",
     months: [
-      { key: "2026-12", label: "December 2026", short: "Dec 2026", status: "01–06.12 in · Tipper Data awaited", state: "ok", groups: [
+      { key: "2026-12", label: "December 2026", short: "Dec 2026", status: "01–06.12 in", state: "ok", groups: [
         { title: "December so far", items: [
-          { t: "Dashboard · December 2026", href: "./#m-2026-12", d: "Figures and daily chart" },
-          { t: "Trip Reconciliation (VTS side)", href: "recon-dec.html", d: "Uniform format, day by day, Excel" } ] } ] },
+          { t: "Dashboard · December 2026", href: "./#m-2026-12", d: "Figures, daily chart, download" },
+          { t: "Trip Reconciliation 01.12 onward", href: "recon-dec.html", d: "Uniform format, lead options, Excel" } ] } ] },
       { key: "2026-11", label: "November 2026", short: "Nov 2026", status: "Part 1 submitted · Part 2 prepared", state: "ok", groups: [
         { title: "Whole month", items: [
           { t: "Dashboard · November 2026", href: "./#m-2026-11", d: "Figures, daily chart and every download" },

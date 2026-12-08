@@ -67,23 +67,22 @@
       </div></section>`;
   }
 
-  function decSection(M, DATA, cut) {
-    const B = window.SOPDec.build(DATA.dec, cut), dd = B.DR.filter(x => x.has), T = k => sum(dd.map(x => x[k]));
+  function decSection(M, DATA, cut, mode) {   // December 2026 (08.12.2026): same format as 16–30.11, from DATA.dec
+    const B = window.SOPDec.build(DATA.dec, cut, mode), dd = B.DR.filter(x => x.has), T = k => sum(dd.map(x => x[k])), rep = sum(B.DR.map(x => x.rep)), fin = T("fin");
     const reports = M.groups.map(g => `<div class="rgroup"><h3>${esc(g.title)}</h3>${g.items.filter(i => !/^\.\/#/.test(i.href)).map(i => `<a class="rlink" href="${esc(i.href)}"><b>${esc(i.t)}</b>${i.d ? `<small>${esc(i.d)}</small>` : ""}</a>`).join("")}</div>`).join("");
     return `<section class="month" id="m-${M.key}">
       <div class="sechead"><h2>${esc(M.label)}</h2><span class="pill edit">${esc(M.status)}</span><span class="muted">${esc(B.from.split("-").reverse().join("."))} to ${esc(B.to.split("-").reverse().join("."))}</span></div>
-      <div class="banner"><b>Contractor's Tipper Data for December awaited.</b><span>Reported trips, the deviation and the trips of tippers with no GPS data come in when it is posted. The figures below are the VTS side.</span></div>
       <div class="kpis">
-        <div class="kpi"><span>VTS trips</span><b>${fmt(T("tot"))}</b><small>${fmt(T("des"))} designated · ${fmt(T("und"))} undesignated</small></div>
-        <div class="kpi hero"><span>Final accepted (VTS side)</span><b>${fmt(T("fin"))}</b><small>before no-GPS trips</small></div>
-        <div class="kpi"><span>Contractor reported</span><b class="muted">–</b><small>Tipper Data awaited</small></div>
-        <div class="kpi"><span>Days in</span><b>${dd.length}</b><small>${esc(dd.map(x => dm(x.day)).join(", "))}</small></div>
+        <div class="kpi"><span>Contractor reported</span><b>${fmt(rep)}</b><small>trips, ${esc(dm(B.from))}–${esc(dm(B.to))}</small></div>
+        <div class="kpi hero"><span>Final accepted</span><b>${fmt(fin)}</b><small>after reconciliation</small></div>
+        <div class="kpi"><span>Not accepted</span><b>${fmt(rep - fin)}</b><small>${rep ? ((rep - fin) / rep * 100).toFixed(1) : "0.0"}% of reported</small></div>
+        <div class="kpi"><span>VTS trips</span><b>${fmt(T("tot"))}</b><small>${fmt(T("des"))} designated · ${fmt(T("und"))} undesignated · ${dd.length} days</small></div>
       </div>
-      <section class="card">${chart(B.DR.map(x => ({ day: x.day, f: x.fin || 0, rp: 0, part: 1, has: x.has })), M.label, '<a href="recon-dec.html">December page</a>')}</section>
+      <section class="card">${chart(B.DR.map(x => ({ day: x.day, f: x.fin || 0, rp: x.rep, part: 1, has: x.has })), M.label, '<a href="recon-dec.html">December page</a>')}</section>
       <section class="card"><div class="sechead"><h2>Pages and reports</h2></div><div class="rgrid">${reports}</div></section>
       <section class="card" id="dl-${M.key}"><div class="sechead"><h2>Downloads · ${esc(M.label)}</h2><span class="muted">Excel, built in this browser from the locked data</span></div>
-        <p class="note">Uses the 4-5 km cut-off option of the November downloads below.</p>
-        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>VTS side, period total, day-wise and each day</small></button></div></section>
+        <p class="note">Uses the lead and 4-5 km cut-off options of the downloads below (shared with every page).</p>
+        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button></div></section>
     </section>`;
   }
   function monthSection(M, B) {
@@ -120,7 +119,7 @@
       const B = MM.build(DATA, EDITS || {}, mode, cut); months.forEach(x => { if (x.M.key === "2026-11") x.B = B; });
       app.innerHTML = `<header class="top"><div><h1>Dashboard</h1><div class="sub">${esc(P.site)} · ${esc(P.nit)} · ${esc(P.contractor)} · OB tipper trips, VTS against contractor</div></div><div class="actions">${themes()}</div></header>
         <nav class="mnav" aria-label="Months">${months.map(({ M }) => `<a href="#m-${M.key}"><span class="dot${M.state === "wait" ? " wait" : ""}"></span>${esc(M.label)}<small>${esc(M.status)}</small></a>`).join("")}</nav>
-        ${months.map(({ M, B }) => (M.key === "2026-12" && DATA.dec ? decSection(M, DATA, cut) : monthSection(M, B))).join("")}`;
+        ${months.map(({ M, B }) => (M.key === "2026-12" && DATA.dec ? decSection(M, DATA, cut, mode) : monthSection(M, B))).join("")}`;
       app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); render(); }));
       const ms = document.getElementById("d-mode"), cs = document.getElementById("d-cut");
       ms.value = mode; cs.checked = cut;
@@ -135,7 +134,7 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name); };
     // the same builders and file names as the monthly and 16–30.11 pages (monthpage.js, recon2page.js)
     async function dl(which, B) {
-      if (which === "dec") { try { await window.SOPDec.download(DATA, cut); } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } return; }
+      if (which === "dec") { try { await window.SOPDec.download(DATA, EDITS, mode, cut); } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } return; }
       if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
       const lead = mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab", sfx = cut ? "_4-5-cut-off" : "";
       try {
