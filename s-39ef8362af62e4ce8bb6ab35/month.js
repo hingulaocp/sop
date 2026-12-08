@@ -185,8 +185,34 @@
     for (const D of (DATA.recon2 ? DATA.recon2.days : [])) for (const r of D.und || []) out.push(Object.assign({ day: D.day }, r, { slab: fold(r.slab) }));
     return out;
   }
+  function undSummarySheet(wb, DATA, R, SLs, all, signBlocks) {   // separate sheet (Aj 08.12.2026)
+    const ws = wb.addWorksheet("Undesignated summary"), thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, L = c => ws.getColumn(c).letter;
+    const HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } }, TF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF2F6" } };
+    const NC = 7 + SLs.length;
+    const line = (t, o) => { const r = ws.addRow([t]); ws.mergeCells(r.number, 1, r.number, NC); const c = r.getCell(1); if (o && o.size) c.font = { bold: true, size: o.size }; if (o && o.h) { r.height = o.h; c.alignment = { wrapText: true, vertical: "top" }; } return r; };
+    line(`MAHANADI COALFIELDS LIMITED — ${DATA.site}`, { size: 13 });
+    line(`UNDESIGNATED VTS TRIPS — DAY-WISE SUMMARY, ${dmy(all[0])} to ${dmy(all[all.length - 1])}`, { size: 11 });
+    line(`NIT: ${DATA.nit}        Contractor: ${DATA.contractor}        Report day 05:00 → next day 05:00`);
+    line("Every VTS undesignated trip of the day is accounted for: accepted when it is the one VTS trip of a whole haul on the GPS track with no designated trip (listed on the sheet 'Undesignated trips accepted'); not accepted when it is part of a haul already counted under a designated trip, or a short move that is not a haul. GPS hauls with no VTS trip at all are added in the final separately (not undesignated trips). 17.11: VTS Trip List not received (strike, no trips reported).", { h: 58 });
+    ws.addRow([]);
+    const sm = (x, s) => x.filter(r => !s || r.slab === s).length;
+    // day-wise (Aj 08.12.2026): VTS undesignated trips, how many were accepted as GPS hauls and why the rest were not; GPS hauls with no VTS trip
+    const US = DATA.undSum || {}, sc = 7 + SLs.length, nv = {};   // 01–15.11: GPS hauls with no VTS trip as submitted (SOP remark noVts)
+    for (const D of DATA.days) if (D.recon) nv[D.day] = ["A", "B", "C"].reduce((a, s) => a + ((D.recon.shifts[s].rem || {}).noVts || 0), 0);
+    const h0 = ws.addRow(["Date", "VTS undesignated trips", "Accepted — whole haul on GPS (listed on the next sheet)", "Not accepted — part of a designated trip's haul", "Not accepted — short move, not a haul", "Check (B − C − D − E)", "GPS hauls with no VTS trip (added separately)", ...SLs.map(s => "Accepted " + s + " km")]).number; ws.getRow(h0).height = 58;
+    for (const d of all) { const x = R.filter(r => r.day === d), u = US[d] || {}; const q = ws.addRow([dmy(d), u.und || 0, sm(x), u.piece || 0, u.nothaul || 0, null, d in nv ? nv[d] : u.missed || 0, ...SLs.map(s => sm(x, s))]);
+      q.getCell(6).value = { formula: `B${q.number}-C${q.number}-D${q.number}-E${q.number}`, result: (u.und || 0) - sm(x) - (u.piece || 0) - (u.nothaul || 0) }; }
+    const f0 = h0 + 1, f1 = ws.rowCount, tr = ws.addRow(["TOTAL"]);
+    for (let c = 2; c <= sc; c++) { let v = 0; for (let r = f0; r <= f1; r++) { const x = ws.getCell(r, c).value; v += typeof x === "number" ? x : (x && x.result) || 0; } tr.getCell(c).value = { formula: `SUM(${L(c)}${f0}:${L(c)}${f1})`, result: v }; }
+    for (let r = h0; r <= tr.number; r++) for (let c = 1; c <= sc; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (r === h0) { x.font = { bold: true }; x.fill = HF; } if (r === tr.number) { x.font = { bold: true }; x.fill = TF; } }
+    R2M.signRows(ws, NC, signBlocks, [[1, 2], [3, 3], [4, 5], [6, 7], [8, 9], [10, NC]]);
+    ws.getColumn(1).width = 12; for (let c = 2; c <= NC; c++) ws.getColumn(c).width = 14;
+    ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
+  }
   function undSheet(wb, DATA, cut, signBlocks, all) {
-    const R = undRows(DATA, cut), SLs = R2M.slabs(cut), NC = 12, ws = wb.addWorksheet("Undesignated trips accepted");
+    const R = undRows(DATA, cut), SLs = R2M.slabs(cut), NC = 12;
+    undSummarySheet(wb, DATA, R, SLs, all, signBlocks);
+    const ws = wb.addWorksheet("Undesignated trips accepted");
     const thin = { style: "thin" }, BOX = { top: thin, left: thin, bottom: thin, right: thin }, L = c => ws.getColumn(c).letter;
     const HF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDE7F3" } }, TF = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF2F6" } };
     const line = (t, o) => { const r = ws.addRow([t]); ws.mergeCells(r.number, 1, r.number, NC); const c = r.getCell(1); if (o && o.size) c.font = { bold: true, size: o.size }; if (o && o.h) { r.height = o.h; c.alignment = { wrapText: true, vertical: "top" }; } return r; };
@@ -194,17 +220,6 @@
     line(`UNDESIGNATED VTS TRIPS ACCEPTED — ${dmy(all[0])} to ${dmy(all[all.length - 1])}  (SOP 7: to be counter-signed)`, { size: 11 });
     line(`NIT: ${DATA.nit}        Contractor: ${DATA.contractor}        Report day 05:00 → next day 05:00`);
     line("An undesignated VTS trip is accepted only when it is the one VTS trip of a whole haul seen on the GPS track (loaded at a face, tipped at a dump) and no designated trip exists for that haul. Undesignated trips that are part of a designated trip's haul, or short moves that are not hauls, are not accepted and are not listed. Slab: 01–15.11 as submitted (lead of the haul); 16–30.11 the VTS portal's distance" + (cut ? "; 4-5 counted in 3-4." : "."), { h: 44 });
-    ws.addRow([]); ws.addRow(["Summary"]).font = { bold: true };
-    const sm = (x, s) => x.filter(r => !s || r.slab === s).length;
-    // day-wise (Aj 08.12.2026): VTS undesignated trips, how many were accepted as GPS hauls and why the rest were not; GPS hauls with no VTS trip
-    const US = DATA.undSum || {}, sc = 7 + SLs.length, nv = {};   // 01–15.11: GPS hauls with no VTS trip as submitted (SOP remark noVts)
-    for (const D of DATA.days) if (D.recon) nv[D.day] = ["A", "B", "C"].reduce((a, s) => a + ((D.recon.shifts[s].rem || {}).noVts || 0), 0);
-    const h0 = ws.addRow(["Date", "VTS undesignated trips", "Accepted — whole haul on GPS (listed below)", "Not accepted — part of a designated trip's haul", "Not accepted — short move, not a haul", "Check (B − C − D − E)", "GPS hauls with no VTS trip (added separately)", ...SLs.map(s => "Accepted " + s + " km")]).number; ws.getRow(h0).height = 58;
-    for (const d of all) { const x = R.filter(r => r.day === d), u = US[d] || {}; const q = ws.addRow([dmy(d), u.und || 0, sm(x), u.piece || 0, u.nothaul || 0, null, d in nv ? nv[d] : u.missed || 0, ...SLs.map(s => sm(x, s))]);
-      q.getCell(6).value = { formula: `B${q.number}-C${q.number}-D${q.number}-E${q.number}`, result: (u.und || 0) - sm(x) - (u.piece || 0) - (u.nothaul || 0) }; }
-    const f0 = h0 + 1, f1 = ws.rowCount, tr = ws.addRow(["TOTAL"]);
-    for (let c = 2; c <= sc; c++) { let v = 0; for (let r = f0; r <= f1; r++) { const x = ws.getCell(r, c).value; v += typeof x === "number" ? x : (x && x.result) || 0; } tr.getCell(c).value = { formula: `SUM(${L(c)}${f0}:${L(c)}${f1})`, result: v }; }
-    for (let r = h0; r <= tr.number; r++) for (let c = 1; c <= sc; c++) { const x = ws.getCell(r, c); x.border = BOX; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; if (r === h0) { x.font = { bold: true }; x.fill = HF; } if (r === tr.number) { x.font = { bold: true }; x.fill = TF; } }
     ws.addRow([]); ws.addRow(["List — trip-wise"]).font = { bold: true };
     const r0 = ws.addRow(["Sl.", "Date", "Shift", "Fleet No", "Reg No", "VTS start", "VTS end", "VTS source → destination", "VTS distance (km)", "Slab", "Haul on the GPS track", "Reason"]).number; ws.getRow(r0).height = 32;
     let sl = 0;
