@@ -29,14 +29,14 @@
     f.addEventListener("submit", async ev => { ev.preventDefault(); const pw = document.getElementById("pw").value, keep = document.getElementById("keep").checked; f.querySelector("button[type=submit]").disabled = true;
       try { const P = await unlock(pw); if (keep) { try { sessionStorage.setItem("sop-pw", pw); } catch (e) { /* none */ } } main(P.data, P.edits); } catch (e) { lockScreen("That password did not open the page."); } });
   }
-  const MODE = m => (m === "crep" ? "crep" : "low");
+  const MODE = () => "none";   // Aj 08.12.2026 20:14 UTC: December without the no-GPS trips for now (data key "none" = low minus no-GPS trips)
   // figures for the dashboard: per day reported, VTS, final (the option's no-GPS lead does not change the totals, only the slabs)
   function build(DC, cut, mode) {
     const D = R2M.days(DC, MODE(mode), cut), P = R2M.period(DC, MODE(mode), cut);
     const DR = D.map(d => { const b = d.blocks[3]; return { day: d.day, has: b.has, des: b.has ? sum(b.des) : null, und: b.has ? sum(b.und) : null, tot: b.has ? sum(b.tot) : null, rep: sum(b.rep), fin: b.has ? sum(b.fin) : null }; });
     return { D, P, DR, from: DC.from, to: DC.to, cut, nogps: sum(DC.days.map(d => ["A", "B", "C"].reduce((t, s) => t + ((d.shifts[s].n || {}).nogps || 0), 0))) };
   }
-  const fname = (B, mode, cut) => `Trip_Reconciliation_NIT-185_${dmy(B.from)}-${dmy(B.to)}_noGPS-${MODE(mode) === "low" ? "0-1km" : "contractor-slab"}${cut ? "_4-5-cut-off" : ""}.xlsx`;
+  const fname = (B, mode, cut) => `Trip_Reconciliation_NIT-185_${dmy(B.from)}-${dmy(B.to)}_${MODE(mode) === "none" ? "without-noGPS" : MODE(mode) === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab"}${cut ? "_4-5-cut-off" : ""}.xlsx`;
   function main(DATA, EDITS) {
     const DC = DATA.dec; if (!DC) { app.innerHTML = '<p class="muted">No December data in this copy yet.</p>'; return; }
     const sign = window.SOPXlsx.reconSign(EDITS || {});
@@ -47,7 +47,7 @@
         R2M.html(DC, MODE(mode), cut, esc, fmt, sign, { title: "Trip Reconciliation — December 2026", dl: "Download December (Excel)", note: "" });
       app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); render(); }));
       const keep = () => { try { localStorage.setItem("sop-r2", JSON.stringify({ mode, cut })); } catch (e) { /* none */ } };
-      document.getElementById("r2-mode").addEventListener("change", e => { mode = e.target.value; keep(); render(); });
+      const ms = document.getElementById("r2-mode"); if (ms) ms.addEventListener("change", e => { mode = e.target.value; keep(); render(); });
       document.getElementById("r2-cut").addEventListener("change", e => { cut = e.target.checked; keep(); render(); });
       document.getElementById("b-dl-rec2").addEventListener("click", () => window.SOPDec.download(DATA, EDITS, mode, cut).catch(e => toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + ".")));
     };

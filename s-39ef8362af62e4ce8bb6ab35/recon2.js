@@ -23,7 +23,7 @@
   }
   function addX(a, x) {
     const o = { rep: addA(a.rep, x.rep), n: Object.assign({}, a.n) };
-    for (const k of ["des", "und", "low", "crep"]) o[k] = x[k] === null ? (a[k] || null) : addA(a[k] || z(), x[k]);
+    for (const k of ["des", "und", "low", "crep", "none"]) o[k] = x[k] === null ? (a[k] || null) : addA(a[k] || z(), x[k]);
     for (const k in x.n || {}) o.n[k] = (o.n[k] || 0) + x.n[k];
     return o;
   }
@@ -44,7 +44,7 @@
     const n = b.n, p = [`Final = ${n.des || 0} designated`];
     if (n.und_haul) p.push(`+ ${n.und_haul} undesignated trips that are whole hauls (missed as designated)`);
     if (n.missed) p.push(`+ ${n.missed} hauls on the GPS track with no VTS trip (portal-formula lead)`);
-    if (n.nogps) p.push(`+ ${n.nogps} reported trips of tippers with no GPS data (${b.mode === "low" ? "0-1 km" : "contractor's slab"})`);
+    if (n.nogps && b.mode !== "none") p.push(`+ ${n.nogps} reported trips of tippers with no GPS data (${b.mode === "low" ? "0-1 km" : "contractor's slab"})`);
     let s = p.join(" ") + ".";
     const ex = [];
     if (n.und_piece) ex.push(`${n.und_piece} undesignated trips that are part of a designated trip's haul`);
@@ -68,10 +68,10 @@
     const sig = `<div class="sigs" style="margin-top:14px">${signBlocks.map(b => `<div class="sig"><div class="line">Signature · Name · Date</div><div class="role">${esc(b.role)}</div><div class="org">${esc(b.org)}</div></div>`).join("")}</div>`;
     const D = days(R2, mode, cut), miss = D.filter(d => d.missing).map(d => dmy(d.day));
     let h = `<section class="card"><div class="row" style="justify-content:space-between"><h2>${opts.title || "Trip Reconciliation — part 2"}, ${dmy(R2.from)} to ${dmy(R2.to)}</h2>
-      <div class="row"><label>Lead of trips of tippers with no GPS data <select id="r2-mode"><option value="low" ${mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${mode === "crep" ? "selected" : ""}>Contractor's reported slab</option></select></label>
+      <div class="row">${mode === "none" ? `<span class="pill">No-GPS trips not included</span>` : `<label>Lead of trips of tippers with no GPS data <select id="r2-mode"><option value="low" ${mode === "low" ? "selected" : ""}>0-1 km (lowest)</option><option value="crep" ${mode === "crep" ? "selected" : ""}>Contractor's reported slab</option></select></label>`}
       <label class="switch"><input type="checkbox" id="r2-cut" ${cut ? "checked" : ""}> Cut off the 4-5 km slab (count its trips in 3-4)</label>
       <button class="primary" id="b-dl-rec2">${opts.dl || "Download part 2 (Excel)"}</button></div></div>
-      <p class="note">Lead: the VTS portal's own figure (no odometer lead this period), slab lower &lt; lead ≤ upper, over 5 km counted in 4-5${cut ? " — 4-5 cut off: over 4 km counted in 3-4" : ""}. Shift by trip start. Final accepted = designated trips + undesignated trips that are whole hauls the VTS left undesignated + hauls on the GPS track with no VTS trip + reported trips of tippers with no GPS data (lead as chosen above). Undesignated trips that are part of a designated trip's haul, and short moves, are not added.${opts.note !== undefined ? opts.note : " Strike: no work reported on 16.11 B/C, 17.11, 18.11 A, 19.11 B/C, 20.11."}</p>
+      <p class="note">Lead: the VTS portal's own figure (no odometer lead this period), slab lower &lt; lead ≤ upper, over 5 km counted in 4-5${cut ? " — 4-5 cut off: over 4 km counted in 3-4" : ""}. Shift by trip start. Final accepted = designated trips + undesignated trips that are whole hauls the VTS left undesignated + hauls on the GPS track with no VTS trip${mode === "none" ? ". Reported trips of tippers with no GPS data are not included" : " + reported trips of tippers with no GPS data (lead as chosen above)"}. Undesignated trips that are part of a designated trip's haul, and short moves, are not added.${opts.note !== undefined ? opts.note : " Strike: no work reported on 16.11 B/C, 17.11, 18.11 A, 19.11 B/C, 20.11."}</p>
       ${miss.length ? `<p class="note"><b>VTS Trip List still to come for: ${miss.join(", ")}</b> — VTS and Final rows of those days are blank.</p>` : ""}</section>`;
     const DR = dayRows(R2, mode, cut), P = period(R2, mode, cut), PT = { des: sum(P.des || []), und: sum(P.und || []), tot: sum(P.tot || []), rep: sum(P.rep), fin: sum(P.fin || []) };
     const sumTbl = `<div class="tablewrap scroll"><table><thead><tr><th class="l">Date</th><th>VTS designated</th><th>VTS undesignated</th><th>Total VTS</th><th>Reported</th><th>% Deviation</th><th>Final accepted</th><th class="l">Remark</th></tr></thead><tbody>${DR.map(x =>
@@ -102,7 +102,7 @@
     const P = period(R2, mode, cut), nS = RSL.length, cR = 2 + nS + 1;
     ws.addRow([`${HEAD.mine} · ${HEAD.nit} · ${HEAD.contractor}`]).font = { bold: true, size: 13 };
     ws.addRow([`Trip Reconciliation — period summary ${dmy(R2.from)} to ${dmy(R2.to)}`]).font = { bold: true };
-    ws.addRow([R2.note ? R2.note(mode, cut) : `Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "low" ? "0-1 km" : "contractor's reported slab"}.`]);
+    ws.addRow([R2.note ? R2.note(mode, cut) : `Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "none" ? "not included" : mode === "low" ? "0-1 km" : "contractor's reported slab"}.`]);
     ws.addRow([]);
     const h1 = ws.addRow(["", "Trips", ...RSL.map(x => x + " km"), "Total"]).number;
     const rows = [["A", "Designated", P.des], ["B", "Undesignated", P.und], ["C", "Total VTS trips (A + B)", P.tot], ["D", "Transporter reported", P.rep], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", P.fin]];

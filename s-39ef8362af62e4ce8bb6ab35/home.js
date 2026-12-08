@@ -81,7 +81,7 @@
       <section class="card">${chart(B.DR.map(x => ({ day: x.day, f: x.fin || 0, rp: x.rep, part: 1, has: x.has })), M.label, '<a href="recon-dec.html">December page</a>')}</section>
       <section class="card"><div class="sechead"><h2>Pages and reports</h2></div><div class="rgrid">${reports}</div></section>
       <section class="card" id="dl-${M.key}"><div class="sechead"><h2>Downloads · ${esc(M.label)}</h2><span class="muted">Excel, built in this browser from the locked data</span></div>
-        <p class="note">Uses the lead and 4-5 km cut-off options of the downloads below (shared with every page).</p>
+        <p class="note">No-GPS trips not included (for now). Uses the 4-5 km cut-off option of the downloads below.</p>
         <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button></div></section>
     </section>`;
   }
