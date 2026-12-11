@@ -82,7 +82,8 @@
       <section class="card"><div class="sechead"><h2>Pages and reports</h2></div><div class="rgrid">${reports}</div></section>
       <section class="card" id="dl-${M.key}"><div class="sechead"><h2>Downloads · ${esc(M.label)}</h2><span class="muted">Excel, built in this browser from the locked data</span></div>
         <p class="note">No-GPS trips not included (for now). Uses the 4-5 km cut-off option of the downloads below.</p>
-        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button></div></section>
+        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button>${(DATA.decFiles || []).map((f, i) => `<button class="dl" data-dl="decf:${i}"><b>${esc(f.t)}</b><small>${esc(f.d)}</small></button>`).join("")}</div>
+        ${(DATA.decFiles || []).length ? `<p class="note">Prepared files (11.12.2026): no-GPS trips not included, 4-5 km cut off, signatures without HOD (Survey).</p>` : ""}</section>
     </section>`;
   }
   function monthSection(M, B) {
@@ -134,6 +135,9 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name); };
     // the same builders and file names as the monthly and 16–30.11 pages (monthpage.js, recon2page.js)
     async function dl(which, B) {
+      if (which.startsWith("decf:")) { const f = (DATA.decFiles || [])[+which.slice(5)]; if (!f) return;   // prepared December files (11.12.2026)
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], { type: f.name.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + f.name); return; }
       if (which === "dec") { try { await window.SOPDec.download(DATA, EDITS, mode, cut); } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } return; }
       if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
       const lead = mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab", sfx = cut ? "_4-5-cut-off" : "";
