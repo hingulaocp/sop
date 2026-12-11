@@ -13,6 +13,8 @@
   // reconciliation sheet (Aj 19.11.2026): the SOP's four, then HOD (Survey) and Project Officer
   const RECON_EXTRA = [{ role: "HOD (Survey)", org: "Hingula OCP" }, { role: "Project Officer", org: "Hingula OCP" }];
   const reconSign = edits => [...((edits && edits.sign && edits.sign.blocks) || DEFAULT_SIGN), ...RECON_EXTRA];
+  // December 2026 onwards (Aj 11.12.2026): HOD (Survey) removed from the signatures
+  const decSign = edits => reconSign(edits).filter(b => !/^HOD/i.test(b.role));
   const dmy = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
   const ist = ms => { const d = new Date(ms + 19800000); const p = n => String(n).padStart(2, "0");
     return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`; };
@@ -264,6 +266,6 @@
     ws.views = [{ state: "frozen", ySplit: 2, xSplit: 5 }]; landscape(ws, false, "1:2");
     return wb;
   }
-  const api = { buildWorkbook, buildReconWorkbook, DEFAULT_SIGN, reconSign, dmy, ist };
+  const api = { buildWorkbook, buildReconWorkbook, DEFAULT_SIGN, reconSign, decSign, dmy, ist };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SOPXlsx = api;
 })(typeof self !== "undefined" ? self : this);

@@ -39,7 +39,7 @@
   const fname = (B, mode, cut) => `Trip_Reconciliation_NIT-185_${dmy(B.from)}-${dmy(B.to)}_${MODE(mode) === "none" ? "without-noGPS" : MODE(mode) === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab"}${cut ? "_4-5-cut-off" : ""}.xlsx`;
   function main(DATA, EDITS) {
     const DC = DATA.dec; if (!DC) { app.innerHTML = '<p class="muted">No December data in this copy yet.</p>'; return; }
-    const sign = window.SOPXlsx.reconSign(EDITS || {});
+    const sign = window.SOPXlsx.decSign(EDITS || {});
     let mode = "low", cut = false;
     try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); mode = MODE(o.mode); cut = !!o.cut; } catch (e) { /* none */ }
     const render = () => {
@@ -57,7 +57,7 @@
     build,
     async download(DATA, EDITS, mode, cut) {
       if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
-      const B = build(DATA.dec, cut, mode), wb = R2M.workbook(window.ExcelJS, DATA.dec, MODE(mode), cut, window.SOPXlsx.reconSign(EDITS || {})), buf = await wb.xlsx.writeBuffer(), name = fname(B, mode, cut);
+      const B = build(DATA.dec, cut, mode), wb = R2M.workbook(window.ExcelJS, DATA.dec, MODE(mode), cut, window.SOPXlsx.decSign(EDITS || {})), buf = await wb.xlsx.writeBuffer(), name = fname(B, mode, cut);
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + name);
     }
   };
