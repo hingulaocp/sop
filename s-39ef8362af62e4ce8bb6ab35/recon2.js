@@ -37,6 +37,7 @@
     if (R2.periodTxt) t.txt = R2.periodTxt(mode, cut);
     return block("Total", t, mode, cut);
   }
+  function fixedN(R2) { let t = 0; for (const D of R2.days || []) for (const s of SH) t += ((D.shifts[s] || {}).n || {}).fixed || 0; return t; }
   function remark(b) {
     if (!b.has) return "VTS Trip List for this day not received yet.";
     const tail = () => (b.cut && (b.x4 || b.r4 || b.f4) ? ` 4-5 km slab cut off: ${b.x4} VTS, ${b.r4} reported and ${b.f4} final trips of 4-5 counted in 3-4.` : "") + (sum(b.rep) === 0 ? " No trips reported (strike)." : "");
@@ -50,7 +51,8 @@
     if (n.und_piece) ex.push(`${n.und_piece} undesignated trips that are part of a designated trip's haul`);
     if (n.und_nothaul) ex.push(`${n.und_nothaul} undesignated short moves (not hauls)`);
     if (ex.length) s += " Not added: " + ex.join("; ") + ".";
-    if (n.cut) s += ` ${n.cut} designated trips have their lead cut short (portal slab below the slab of the full haul).`;
+    if (n.fixed) s += ` Lead corrected: ${n.fixed} trips the portal closed at the first exit from a dump outline the tipper only drove through (it tipped at the next entry) are in the final in the slab of the full lead (register: Lead correction, first exit).`;
+    else if (n.cut) s += ` ${n.cut} designated trips have their lead cut short (portal slab below the slab of the full haul).`;
     if (b.cut && (b.x4 || b.r4 || b.f4)) s += ` 4-5 km slab cut off: ${b.x4} VTS, ${b.r4} reported and ${b.f4} final trips of 4-5 counted in 3-4.`;
     if (sum(b.rep) === 0) s += " No trips reported (strike).";
     return s;
@@ -102,7 +104,7 @@
     const P = period(R2, mode, cut), nS = RSL.length, cR = 2 + nS + 1;
     ws.addRow([`${HEAD.mine} · ${HEAD.nit} · ${HEAD.contractor}`]).font = { bold: true, size: 13 };
     ws.addRow([`Trip Reconciliation — period summary ${dmy(R2.from)} to ${dmy(R2.to)}`]).font = { bold: true };
-    ws.addRow([R2.note ? R2.note(mode, cut) : `Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "none" ? "not included" : mode === "low" ? "0-1 km" : "contractor's reported slab"}.`]);
+    ws.addRow([R2.note ? R2.note(mode, cut) : `Lead: VTS portal's own figure (no odometer lead); over 5 km in 4-5${cut ? "; 4-5 cut off — counted in 3-4" : ""}. No-GPS trips: ${mode === "none" ? "not included" : mode === "low" ? "0-1 km" : "contractor's reported slab"}.${fixedN(R2) ? ` Lead corrected for ${fixedN(R2)} trips the portal closed at the first exit from a dump outline the tipper only drove through (counted at the full lead; Lead correction register).` : ""}`]);
     ws.addRow([]);
     const h1 = ws.addRow(["", "Trips", ...RSL.map(x => x + " km"), "Total"]).number;
     const rows = [["A", "Designated", P.des], ["B", "Undesignated", P.und], ["C", "Total VTS trips (A + B)", P.tot], ["D", "Transporter reported", P.rep], ["E", "% Deviation (D − C) ÷ C × 100", null], ["F", "Final accepted (after reconciliation)", P.fin]];

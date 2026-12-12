@@ -29,6 +29,7 @@
     f.addEventListener("submit", async ev => { ev.preventDefault(); const pw = document.getElementById("pw").value, keep = document.getElementById("keep").checked; f.querySelector("button[type=submit]").disabled = true;
       try { const P = await unlock(pw); if (keep) { try { sessionStorage.setItem("sop-pw", pw); } catch (e) { /* none */ } } main(P.data, P.edits); } catch (e) { lockScreen("That password did not open the page."); } });
   }
+  const fixN = DC => DC.days.reduce((t, d) => t + ["A", "B", "C"].reduce((u, s) => u + ((d.shifts[s].n || {}).fixed || 0), 0), 0);   // first_exit.py (12.12.2026)
   const MODE = () => "none";   // Aj 08.12.2026 20:14 UTC: December without the no-GPS trips for now (data key "none" = low minus no-GPS trips)
   // figures for the dashboard: per day reported, VTS, final (the option's no-GPS lead does not change the totals, only the slabs)
   function build(DC, cut, mode) {
@@ -44,7 +45,7 @@
     try { const o = JSON.parse(localStorage.getItem("sop-r2") || "{}"); mode = MODE(o.mode); cut = !!o.cut; } catch (e) { /* none */ }
     const render = () => {
       app.innerHTML = `<header class="top"><div><h1>December 2026 · Trip Reconciliation</h1><div class="sub">${esc(DATA.site)} · ${esc(DATA.nit)} · ${esc(DATA.contractor)} · days in so far: ${dmy(DC.from)} to ${dmy(DC.to)} · <a href="./#m-2026-12">December on the dashboard</a></div></div><div class="actions">${themes()}</div></header>` +
-        R2M.html(DC, MODE(mode), cut, esc, fmt, sign, { title: "Trip Reconciliation — December 2026", dl: "Download December (Excel)", note: "" });
+        R2M.html(DC, MODE(mode), cut, esc, fmt, sign, { title: "Trip Reconciliation — December 2026", dl: "Download December (Excel)", note: fixN(DC) ? ` Lead corrected: ${fixN(DC).toLocaleString("en-IN")} trips the portal closed at the first exit from a dump outline the tipper only drove through (it tipped at the next entry) are counted at the full lead — see the Lead correction register.` : "" });
       app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); render(); }));
       const keep = () => { try { localStorage.setItem("sop-r2", JSON.stringify({ mode, cut })); } catch (e) { /* none */ } };
       const ms = document.getElementById("r2-mode"); if (ms) ms.addEventListener("change", e => { mode = e.target.value; keep(); render(); });
