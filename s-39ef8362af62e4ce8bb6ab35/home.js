@@ -13,8 +13,9 @@
   const themeNow = () => document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const themes = () => `<span class="themes" role="group" aria-label="Theme"><button data-theme-set="light" aria-pressed="${themeNow() === "light"}">White</button><button data-theme-set="dark" aria-pressed="${themeNow() === "dark"}">Black</button></span>`;
   const toast = t => { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; d.setAttribute("role", "status"); document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
-  async function unlock(pw) {
-    const E = window.SOP_ENC; const b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+  let PW = null;   // kept in memory only, to open the large files' own locked file when one is downloaded (12.12.2026)
+  async function unlock(pw, E0) {
+    const E = E0 || window.SOP_ENC; const b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(E.salt), iterations: E.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(E.iv) }, key, b64(E.ct));
@@ -27,7 +28,7 @@
     app.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); lockScreen(msg); }));
     const f = document.getElementById("lock"); document.getElementById("pw").focus();
     f.addEventListener("submit", async ev => { ev.preventDefault(); const pw = document.getElementById("pw").value, keep = document.getElementById("keep").checked; f.querySelector("button[type=submit]").disabled = true;
-      try { const D = await unlock(pw); if (keep) { try { sessionStorage.setItem("sop-pw", pw); } catch (e) { /* none */ } } main(D.data, D.edits); } catch (e) { lockScreen("That password did not open the page."); } });
+      try { const D = await unlock(pw); PW = pw; if (keep) { try { sessionStorage.setItem("sop-pw", pw); } catch (e) { /* none */ } } main(D.data, D.edits); } catch (e) { lockScreen("That password did not open the page."); } });
   }
 
   // daily chart: final accepted (bars) against contractor reported (tick), one y-axis, trips per day
@@ -82,7 +83,7 @@
       <section class="card"><div class="sechead"><h2>Pages and reports</h2></div><div class="rgrid">${reports}</div></section>
       <section class="card" id="dl-${M.key}"><div class="sechead"><h2>Downloads · ${esc(M.label)}</h2><span class="muted">Excel, built in this browser from the locked data</span></div>
         <p class="note">No-GPS trips not included (for now). Uses the 4-5 km cut-off option of the downloads below.</p>
-        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button>${(DATA.decFiles || []).map((f, i) => `<button class="dl" data-dl="decf:${i}"><b>${esc(f.t)}</b><small>${esc(f.d)}</small></button>`).join("")}</div>
+        <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button>${(DATA.decFiles || []).map((f, i) => `<button class="dl" data-dl="decf:${i}"><b>${esc(f.t)}</b><small>${esc(f.d)}</small></button>`).join("")}${(DATA.decBig || []).map((f, i) => `<button class="dl" data-dl="decb:${i}"><b>${esc(f.t)}</b><small>${esc(f.d)}</small></button>`).join("")}</div>
         ${(DATA.decFiles || []).length ? `<p class="note">Prepared files (11.12.2026): no-GPS trips not included, 4-5 km cut off, signatures without HOD (Survey).</p>` : ""}</section>
     </section>`;
   }
@@ -138,6 +139,18 @@
       if (which.startsWith("decf:")) { const f = (DATA.decFiles || [])[+which.slice(5)]; if (!f) return;   // prepared December files (11.12.2026)
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], { type: f.name.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
         a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + f.name); return; }
+      if (which.startsWith("decb:")) { const m = (DATA.decBig || [])[+which.slice(5)]; if (!m) return;   // large files, own locked file (12.12.2026)
+        try {
+          if (!window.SOP_FILES) {
+            if (!window.SOP_FILES_ENC) { toast("Fetching the file…"); await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "files-dec.enc.js"; s.onload = res; s.onerror = () => rej(new Error("file not found")); document.head.appendChild(s); }); }
+            if (!PW) throw new Error("open the dashboard with the password again");
+            window.SOP_FILES = (await unlock(PW, window.SOP_FILES_ENC)).data;
+          }
+          const f = window.SOP_FILES.files.find(x => x.name === m.name); if (!f) throw new Error("file not in this copy");
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+          a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Saved " + f.name);
+        } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); }
+        return; }
       if (which === "dec") { try { await window.SOPDec.download(DATA, EDITS, mode, cut); } catch (e) { toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + "."); } return; }
       if (!window.ExcelJS) { toast("The Excel library did not load. Check the connection and reload the page."); return; }
       const lead = mode === "low" ? "noGPS-0-1km" : "noGPS-contractor-slab", sfx = cut ? "_4-5-cut-off" : "";
@@ -153,6 +166,6 @@
     window.addEventListener("hashchange", () => { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView({ behavior: "smooth" }); });
   }
   if (window.SOP_DATA) main(window.SOP_DATA, null);
-  else if (window.SOP_ENC) { let pw = null; try { pw = sessionStorage.getItem("sop-pw"); } catch (e) { /* none */ } if (pw) unlock(pw).then(D => main(D.data, D.edits)).catch(() => lockScreen()); else lockScreen(); }
+  else if (window.SOP_ENC) { let pw = null; try { pw = sessionStorage.getItem("sop-pw"); } catch (e) { /* none */ } if (pw) unlock(pw).then(D => { PW = pw; main(D.data, D.edits); }).catch(() => lockScreen()); else lockScreen(); }
   else app.innerHTML = '<p class="muted">The data did not load. Reload the page.</p>';
 })();
