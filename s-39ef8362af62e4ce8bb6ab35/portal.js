@@ -12,7 +12,10 @@
         { title: "December so far", items: [
           { t: "Dashboard · December 2026", href: "./#m-2026-12", d: "Figures, daily chart, download" },
           { t: "Trip Reconciliation 01.12 onward", href: "recon-dec.html", d: "Uniform format, lead options, Excel" },
-          { t: "Downloads · December 2026", href: "./#dl-2026-12", d: "Monthly summary, Justification Register, letters" } ] } ] },
+          { t: "Downloads · December 2026", href: "./#dl-2026-12", d: "Monthly summary, Justification Register, letters" } ] },
+        { title: "Shift check", items: [
+          { t: "Machines vs contractor", href: "shift-check.html", d: "Paste the deployment and summary: RH, top soil, Xcentric, in-situ" },
+          { t: "Sample tippers", href: "shift-check.html?tab=sample", d: "3 tippers a shift: movement, GPS hauls, VTS trips" } ] } ] },
       { key: "2026-11", label: "November 2026", short: "Nov 2026", status: "Part 1 submitted · Part 2 prepared", state: "ok", groups: [
         { title: "Whole month", items: [
           { t: "Dashboard · November 2026", href: "./#m-2026-11", d: "Figures, daily chart and every download" },

@@ -1,0 +1,143 @@
+/* Machine check (12.12.2026, Aj) — shared by the portal page shift-check.html and the MCL VTS Suite (tab "Machines").
+   The contractor posts two WhatsApp messages a shift: the deployment (loading machine KB-xx → its tippers by fleet number, the area, and
+   the dumping place of each machine) and the end-of-shift summary (OB rehandling, top soil, Xcentric, in-situ, total). With each machine
+   tagged by the kind of work it loads (rehandling / top soil / Xcentric / in-situ), the trips the tippers of a machine made (GPS hauls,
+   VTS trips, the contractor's own tipper-wise figures) give each category independently of the summary: rehandling, top soil and
+   Xcentric are counted from their machines and in-situ is the rest, as the contractor's summary does.
+   No DOM here. window.SOPMachines in a page, module.exports in node (tests), copied into the Suite by build_suite_block.js. */
+(function (root) {
+  "use strict";
+  const CATS = [["rh", "OB rehandling"], ["ts", "Top soil"], ["xc", "Xcentric"], ["is", "In-situ"]];
+  const CAT_NAME = Object.fromEntries(CATS);
+  const clean = (s) => String(s || "").replace(/[*_~]/g, "").replace(/ /g, " ").trim();
+  const mid = (n) => "KB-" + String(+n).padStart(2, "0");
+  const fnum = (f) => { const m = /(\d+)\s*$/.exec(String(f || "")); return m ? String(+m[1]) : ""; };
+  // the kind of work, when the message names it (an area heading or the machine line)
+  function catWord(s) {
+    const t = String(s || "").toUpperCase();
+    if (/\bR\s*\/?\s*H\b|RE\s*-?\s*HANDL/.test(t)) return "rh";
+    if (/TOP\s*-?\s*SOIL/.test(t)) return "ts";
+    if (/X\s*-?\s*CENTRIC|ECCENTRIC|EXCENTRIC/.test(t)) return "xc";
+    if (/IN\s*-?\s*SITU/.test(t)) return "is";
+    return null;
+  }
+  function parseDate(s) {
+    const m = /(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/.exec(s || ""); if (!m) return null;
+    const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  /* Deployment message → { date, shift, machines: [{ id, area, fleets: ['36', …], stated, cat, dump }], dumps: { name: [ids] }, unread: [lines] } */
+  function parseDeployment(text) {
+    const out = { date: null, shift: null, machines: [], dumps: {}, notes: [], unread: [] };
+    const byId = new Map(); let area = "", pendingDump = null;
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const line = clean(raw); if (!line) continue;
+      let m;
+      if (!out.date && /date/i.test(line) && parseDate(line)) { out.date = parseDate(line); continue; }
+      if (!out.shift && (m = /^shift\s*[-:]?\s*([ABC])\b/i.exec(line))) { out.shift = m[1].toUpperCase(); continue; }
+      // a machine line: "Kb06:-36,47,49,64,91,92(6)" / "Kb-30:-54,161,…(6)"
+      if ((m = /^K\s*B\s*-?\s*(\d{1,3})\s*[:;]\s*[-–]?\s*(.*)$/i.exec(line))) {
+        const id = mid(m[1]), rest = m[2], cnt = /\((\d+)\)\s*$/.exec(rest), nums = (cnt ? rest.slice(0, cnt.index) : rest).match(/\d+/g) || [];
+        let x = byId.get(id); if (!x) { x = { id, area, fleets: [], stated: null, cat: catWord(area) || catWord(rest), dump: "" }; byId.set(id, x); out.machines.push(x); }
+        nums.forEach((n) => { n = String(+n); if (!x.fleets.includes(n)) x.fleets.push(n); });
+        if (cnt) x.stated = +cnt[1];
+        pendingDump = null; continue;
+      }
+      // a list of machines under a dumping heading: "Kb-09,11,16,18,36"
+      if ((m = /^K\s*B\s*-?\s*([\d,\s&]+)$/i.exec(line)) && pendingDump) {
+        const ids = (m[1].match(/\d+/g) || []).map(mid); (out.dumps[pendingDump] = out.dumps[pendingDump] || []).push(...ids); continue;
+      }
+      if (/TOTAL\s+MACHINE|RUNNING|^sup\b|supervisor/i.test(line)) { out.notes.push(line); pendingDump = null; continue; }
+      // a heading: a dumping place ("INTERNAL DUMPING", "Coal Stock") or a working area ("Kusumpal Top")
+      if (/DUMP|STOCK|YARD|SIDING/i.test(line) && !/AREA$/i.test(line)) { pendingDump = line.replace(/\s+/g, " "); continue; }
+      if (!/\d{3,}/.test(line) && line.length <= 60) { area = line.replace(/\s+/g, " "); pendingDump = null; continue; }
+      out.unread.push(line);
+    }
+    for (const [d, ids] of Object.entries(out.dumps)) ids.forEach((id) => { const x = byId.get(id); if (x) x.dump = x.dump ? x.dump + " · " + d : d; });
+    return out;
+  }
+  /* End-of-shift summary → { date, shift, rh, ts, xc, is, total, factor, qty, reasons } (null where not given) */
+  function parseSummary(text) {
+    const T = String(text || ""), out = { date: null, shift: null, rh: null, ts: null, xc: null, is: null, total: null, factor: null, reasons: [] };
+    const lines = T.split(/\r?\n/).map(clean).filter(Boolean);
+    const val = (re) => { for (const l of lines) { const m = re.exec(l); if (m) return +m[1]; } return null; };
+    for (const l of lines) { if (!out.date && parseDate(l) && !/x\s*\d/i.test(l)) out.date = parseDate(l); const m = /shift\s*[-:]?\s*([ABC])\b/i.exec(l); if (m && !out.shift) out.shift = m[1].toUpperCase(); }
+    out.rh = val(/re\s*-?\s*handl\w*\s*[-:=]*\s*(\d+)/i); if (out.rh == null) out.rh = val(/\bR\s*\/?\s*H\b\s*[-:=]*\s*(\d+)/i);
+    out.ts = val(/top\s*-?\s*soil\s*[-:=]*\s*(\d+)/i);
+    out.xc = val(/(?:x\s*-?\s*centric|eccentric|excentric)\s*[-:=]*\s*(\d+)/i);
+    out.is = val(/in\s*-?\s*situ\s*[-:=]*\s*(\d+)/i);
+    out.total = val(/total\s*trips?\s*[-:=]*\s*(\d+)/i);
+    const f = /(\d+)\s*[x×*]\s*([\d.]+)/i.exec(T); if (f) out.factor = +f[2];
+    lines.forEach((l) => { const m = /^\d+\s*[.)]\s*(.+)$/.exec(l); if (m && !/\d+\s*[x×*]/.test(l)) out.reasons.push(m[1]); });
+    return out;
+  }
+  const dist = (a, b, c, d) => { const k = Math.PI / 180, x = (d - b) * k * Math.cos((a + c) / 2 * k), y = (c - a) * k; return 6371000 * Math.hypot(x, y); };
+  const median = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
+  /* Count a shift by machine.
+     dep: parseDeployment result; tags: { 'KB-06': 'rh' | 'ts' | 'xc' | 'is' } (wins over the message's own words; default in-situ)
+     tippers: [{ fleet: 'AV 36', hauls: [{ t: seconds, la, lo, load: place, tip: place }], vts: [{ t: minutes·60, d: true|false }], rep: trips or null, nogps: bool }]
+     → { machines, cats, unlisted, missing, shared, totals } */
+  function tally(dep, tags, tippers) {
+    tags = tags || {};
+    const byNum = new Map(); tippers.forEach((x) => { const n = fnum(x.fleet); if (n) byNum.set(n, x); });
+    const M = dep.machines.map((m) => ({ id: m.id, area: m.area, dump: m.dump, stated: m.stated, cat: tags[m.id] || m.cat || "is", catFrom: tags[m.id] ? "tag" : m.cat ? "message" : "default",
+      fleets: m.fleets.slice(), rows: [], hauls: 0, vtsD: 0, vtsU: 0, rep: 0, load: {}, tip: {}, nogps: 0 }));
+    const owners = new Map(); M.forEach((m) => m.fleets.forEach((n) => { if (!owners.has(n)) owners.set(n, []); owners.get(n).push(m); }));
+    // where each machine loads: the loading points of the hauls of its own (not shared) tippers
+    const own = new Map(M.map((m) => [m.id, []]));
+    owners.forEach((ms, n) => { const x = byNum.get(n); if (ms.length === 1 && x) x.hauls.forEach((h) => { if (h.la != null) own.get(ms[0].id).push(h); }); });
+    const spot = (m, t) => { const L = own.get(m.id) || []; let w = L.filter((h) => Math.abs(h.t - t) <= 2700); if (w.length < 3) w = L; if (!w.length) return null; return [median(w.map((h) => h.la)), median(w.map((h) => h.lo))]; };
+    const centre = new Map(M.map((m) => { const L = own.get(m.id); return [m.id, L.length ? [median(L.map((h) => h.la)), median(L.map((h) => h.lo))] : null]; }));
+    const shared = [], missing = [], unlisted = [];
+    owners.forEach((ms, n) => {
+      const x = byNum.get(n);
+      if (!x) { ms.forEach((m) => m.rows.push({ fleet: n, hauls: 0, vtsD: 0, vtsU: 0, rep: null, share: ms.length > 1 ? `also on ${ms.filter((y) => y !== m).map((y) => y.id).join(", ")}` : "", away: null, note: "not in the fleet list" })); missing.push(n); return; }
+      const cnt = new Map(ms.map((m) => [m.id, { hauls: 0, vtsD: 0, vtsU: 0, rep: 0, hs: [] }]));
+      const pick = (h) => { if (ms.length === 1) return ms[0]; let best = ms[0], bd = Infinity; if (h.la == null) return best;
+        ms.forEach((m) => { const p = spot(m, h.t); if (!p) return; const d = dist(h.la, h.lo, p[0], p[1]); if (d < bd) { bd = d; best = m; } }); return best; };
+      x.hauls.forEach((h) => { const m = pick(h); const c = cnt.get(m.id); c.hauls++; c.hs.push(h); });
+      const hs = x.hauls.map((h) => ({ t: h.t, m: pick(h) }));
+      x.vts.forEach((v) => { let m = ms[0]; if (ms.length > 1 && hs.length) m = hs.reduce((b, h) => (Math.abs(h.t - v.t) < Math.abs(b.t - v.t) ? h : b)).m; const c = cnt.get(m.id); if (v.d) c.vtsD++; else c.vtsU++; });
+      const tot = x.hauls.length;
+      ms.forEach((m, k) => { const c = cnt.get(m.id); c.rep = x.rep == null ? null : ms.length === 1 ? x.rep : tot ? Math.round(x.rep * c.hauls / tot) : k === 0 ? x.rep : 0; });
+      if (ms.length > 1 && x.rep != null) { const s = ms.reduce((t, m) => t + cnt.get(m.id).rep, 0); cnt.get(ms[0].id).rep += x.rep - s; }
+      if (ms.length > 1) shared.push({ fleet: x.fleet, machines: ms.map((m) => `${m.id} ${cnt.get(m.id).hauls}`).join(" · ") });
+      ms.forEach((m) => { const c = cnt.get(m.id), C = centre.get(m.id);
+        const d = C ? median(c.hs.filter((h) => h.la != null).map((h) => dist(h.la, h.lo, C[0], C[1]))) : null;
+        c.hs.forEach((h) => { if (h.load) m.load[h.load] = (m.load[h.load] || 0) + 1; if (h.tip) m.tip[h.tip] = (m.tip[h.tip] || 0) + 1; });
+        m.rows.push({ fleet: x.fleet, hauls: c.hauls, vtsD: c.vtsD, vtsU: c.vtsU, rep: c.rep, share: ms.length > 1 ? `split with ${ms.filter((y) => y !== m).map((y) => y.id).join(", ")} by loading place` : "",
+          away: d != null && ms.length === 1 && d > 400 ? Math.round(d) : null, note: x.nogps ? "no GPS this shift" : !x.hauls.length && !x.vts.length ? "no trips on GPS or VTS" : "" });
+        m.hauls += c.hauls; m.vtsD += c.vtsD; m.vtsU += c.vtsU; m.rep += c.rep || 0; if (x.nogps) m.nogps++; });
+    });
+    tippers.forEach((x) => { const n = fnum(x.fleet); if (!owners.has(n) && (x.hauls.length || x.vts.length || x.rep)) unlisted.push({ fleet: x.fleet, hauls: x.hauls.length, vtsD: x.vts.filter((v) => v.d).length, vtsU: x.vts.filter((v) => !v.d).length, rep: x.rep, nogps: !!x.nogps }); });
+    const z = () => ({ hauls: 0, vtsD: 0, vtsU: 0, rep: 0, machines: [] });
+    const cats = Object.fromEntries(CATS.map(([k]) => [k, z()]));
+    M.forEach((m) => { const c = cats[m.cat] || cats.is; c.hauls += m.hauls; c.vtsD += m.vtsD; c.vtsU += m.vtsU; c.rep += m.rep; c.machines.push(m.id); });
+    const all = { hauls: 0, vtsD: 0, vtsU: 0, rep: 0 };
+    tippers.forEach((x) => { all.hauls += x.hauls.length; x.vts.forEach((v) => { if (v.d) all.vtsD++; else all.vtsU++; }); all.rep += x.rep || 0; });
+    // in-situ as the contractor works it out: everything that is not rehandling, top soil or Xcentric (unlisted tippers included)
+    const rest = (k) => all[k] - cats.rh[k] - cats.ts[k] - cats.xc[k];
+    const insitu = { hauls: rest("hauls"), vtsD: rest("vtsD"), vtsU: rest("vtsU"), rep: rest("rep") };
+    return { machines: M, cats, insitu, all, unlisted, missing, shared };
+  }
+  /* rows for the category table: posted by the contractor against the same category counted from the machines */
+  function compare(T, S) {
+    const r = (k, name, x) => ({ k, name, posted: S ? S[k] : null, hauls: x.hauls, vts: x.vtsD + x.vtsU, vtsD: x.vtsD, rep: x.rep });
+    const rows = [r("rh", CAT_NAME.rh, T.cats.rh), r("ts", CAT_NAME.ts, T.cats.ts), r("xc", CAT_NAME.xc, T.cats.xc), r("is", "In-situ (the rest)", T.insitu), r("total", "Total", T.all)];
+    if (S) rows[4].posted = S.total != null ? S.total : [S.rh, S.ts, S.xc, S.is].every((v) => v != null) ? S.rh + S.ts + S.xc + S.is : null;
+    rows.forEach((x) => { x.diff = x.posted == null ? null : x.posted - x.hauls; });
+    return rows;
+  }
+  /* what the comparison says, in plain words */
+  function findings(rows, S) {
+    const out = [], g = (k) => rows.find((x) => x.k === k);
+    if (!S) return out;
+    ["rh", "ts", "xc"].forEach((k) => { const x = g(k); if (x.posted == null) return; const d = x.hauls - x.posted;
+      if (d > 0) out.push(`${x.name}: GPS hauls of its machines ${x.hauls}, posted ${x.posted} — ${d} fewer posted; they may have gone into in-situ.`);
+      else if (d < 0) out.push(`${x.name}: posted ${x.posted}, GPS hauls of its machines ${x.hauls} (${-d} fewer).`); });
+    const i = g("is"); if (i.posted != null) { const d = i.posted - i.hauls; if (d > 0) out.push(`In-situ: posted ${i.posted}, GPS ${i.hauls} — ${d} trips more in-situ than the GPS shows.`); }
+    const t = g("total"); if (t.posted != null && S.rh != null && S.ts != null && S.xc != null && S.is != null && S.rh + S.ts + S.xc + S.is !== t.posted) out.push(`The summary does not add up: ${S.rh} + ${S.ts} + ${S.xc} + ${S.is} = ${S.rh + S.ts + S.xc + S.is}, total posted ${t.posted}.`);
+    return out;
+  }
+  const api = { CATS, CAT_NAME, parseDeployment, parseSummary, tally, compare, findings, fnum, catWord, parseDate };
+  if (typeof module === "object" && module.exports) module.exports = api; else root.SOPMachines = api;
+})(typeof window !== "undefined" ? window : this);
