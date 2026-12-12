@@ -90,7 +90,7 @@
     const shared = [], missing = [], unlisted = [];
     owners.forEach((ms, n) => {
       const x = byNum.get(n);
-      if (!x) { ms.forEach((m) => m.rows.push({ fleet: n, hauls: 0, vtsD: 0, vtsU: 0, rep: null, share: ms.length > 1 ? `also on ${ms.filter((y) => y !== m).map((y) => y.id).join(", ")}` : "", away: null, note: "not in the fleet list" })); missing.push(n); return; }
+      if (!x) { ms.forEach((m) => m.rows.push({ fleet: n, hauls: 0, vtsD: 0, vtsU: 0, rep: null, share: ms.length > 1 ? `also on ${ms.filter((y) => y !== m).map((y) => y.id).join(", ")}` : "", away: null, note: "no record of this tipper this shift" })); missing.push(n); return; }
       const cnt = new Map(ms.map((m) => [m.id, { hauls: 0, vtsD: 0, vtsU: 0, rep: 0, hs: [] }]));
       const pick = (h) => { if (ms.length === 1) return ms[0]; let best = ms[0], bd = Infinity; if (h.la == null) return best;
         ms.forEach((m) => { const p = spot(m, h.t); if (!p) return; const d = dist(h.la, h.lo, p[0], p[1]); if (d < bd) { bd = d; best = m; } }); return best; };

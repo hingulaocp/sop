@@ -162,7 +162,7 @@
     const un = T.unlisted.sort((a, b) => b.hauls - a.hauls);
     h += `<section class="card"><h2>Tippers to look at</h2>
       ${T.shared.length ? `<p><b>On two machines in the message:</b> ${T.shared.map(x => `${esc(x.fleet)} (${esc(x.machines)})`).join(" · ")}</p>` : ""}
-      ${T.missing.length ? `<p><b>Listed, but not in the fleet list:</b> ${T.missing.map(esc).join(", ")}</p>` : ""}
+      ${T.missing.length ? `<p><b>Listed, but no record of them this shift:</b> ${T.missing.map(esc).join(", ")}</p>` : ""}
       ${un.length ? `<p><b>Worked but not in the message (${un.length}):</b> counted in in-situ.</p><div class="scroll"><table><tr><th class="l">Tipper</th><th>GPS hauls</th><th>VTS designated</th><th>VTS undesignated</th><th>Contractor's tipper data</th></tr>${un.map(r => `<tr><td class="l"><a href="#" data-open="${esc(r.fleet)}">${esc(r.fleet)}</a>${r.nogps ? ' <span class="pill">no GPS</span>' : ""}</td><td>${r.hauls}</td><td>${r.vtsD}</td><td>${r.vtsU}</td><td>${fmt(r.rep)}</td></tr>`).join("")}</table></div>` : "<p>Every tipper that worked is in the message.</p>"}
       ${dep.unread.length ? `<p class="note">Lines of the message not read: ${dep.unread.map(esc).join(" · ")}</p>` : ""}</section>`;
     st.last = { T, rows, S, dep, F };
