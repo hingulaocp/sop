@@ -96,7 +96,12 @@
     const rel = (hm) => { const [h, m] = hm.split(":").map(Number); return ((h * 60 + m - 300) % 1440 + 1440) % 1440; };   // minutes from 05:00
     const pickTag = (id, m) => { const p = tagOf(tags[id]), g = tagOf((dep.tags || {})[id]), d = tagOf(DEFAULT_TAGS[id]);
       return p ? [p, "tag"] : g ? [g, "message"] : m.cat ? [{ cat: m.cat }, "area"] : d ? [d, "default"] : [{ cat: "is" }, "none"]; };
-    const byNum = new Map(); tippers.forEach((x) => { const n = fnum(x.fleet); if (n) byNum.set(n, x); });
+    const byNum = new Map();   // one tipper per fleet number: "AV 233" in the contractor's data and "AS 233" on the portal are the same tipper
+    tippers.forEach((x) => { const n = fnum(x.fleet); if (!n) return; const y = byNum.get(n);
+      if (!y) { byNum.set(n, x); return; }
+      const hv = y.hauls.length + y.vts.length >= x.hauls.length + x.vts.length;
+      byNum.set(n, Object.assign({}, hv ? y : x, { hauls: y.hauls.concat(x.hauls), vts: y.vts.concat(x.vts), rep: y.rep == null && x.rep == null ? null : (y.rep || 0) + (x.rep || 0), nogps: y.nogps && x.nogps })); });
+    tippers = [...byNum.values()].concat(tippers.filter((x) => !fnum(x.fleet)));
     const M = dep.machines.map((m) => { const [t, from] = pickTag(m.id, m);
       const timed = !!(t.until || t.from) && t.cat !== "is", a = t.from ? rel(t.from) : 0, b = t.until ? rel(t.until) : 1440;
       const catAt = (x) => { if (!timed) return t.cat; if (!clock || x == null) return t.cat; const r = ((clock(x) - 300) % 1440 + 1440) % 1440; return r >= a && r < b ? t.cat : "is"; };
