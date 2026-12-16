@@ -7,7 +7,7 @@
    No DOM here. window.SOPMachines in a page, module.exports in node (tests), copied into the Suite by build_suite_block.js. */
 (function (root) {
   "use strict";
-  const CATS = [["rh", "OB rehandling"], ["ts", "Top soil"], ["xc", "Xcentric"], ["is", "In-situ"]];
+  const CATS = [["rh", "Rehandling"], ["xc", "Non-blasted: Xcentric / Ripper"], ["ts", "Blasted: Top soil"], ["is", "Blasted: Hard"]];   // Aj 16.12.2026: Rehandling | In-situ = Non-blasted + Blasted (top soil, hard)
   const CAT_NAME = Object.fromEntries(CATS);
   // Aj 12.12.2026 (shift A): KB-12 and KB-41 rehandling, KB-37 top soil, KB-06 Xcentric up to 09:00 — used when the message and the page say nothing
   const DEFAULT_TAGS = { "KB-12": { cat: "rh" }, "KB-41": { cat: "rh" }, "KB-37": { cat: "ts" }, "KB-06": { cat: "xc", until: "09:00" } };
@@ -169,7 +169,7 @@
   /* rows for the category table: posted by the contractor against the same category counted from the machines */
   function compare(T, S) {
     const r = (k, name, x) => ({ k, name, posted: S ? S[k] : null, hauls: x.hauls, vts: x.vtsD + x.vtsU, vtsD: x.vtsD, rep: x.rep });
-    const rows = [r("rh", CAT_NAME.rh, T.cats.rh), r("ts", CAT_NAME.ts, T.cats.ts), r("xc", CAT_NAME.xc, T.cats.xc), r("is", "In-situ (the rest)", T.insitu), r("total", "Total", T.all)];
+    const rows = [r("rh", CAT_NAME.rh, T.cats.rh), r("ts", CAT_NAME.ts, T.cats.ts), r("xc", CAT_NAME.xc, T.cats.xc), r("is", "Blasted: Hard (the rest)", T.insitu), r("total", "Total", T.all)];
     if (S) rows[4].posted = S.total != null ? S.total : [S.rh, S.ts, S.xc, S.is].every((v) => v != null) ? S.rh + S.ts + S.xc + S.is : null;
     rows.forEach((x) => { x.diff = x.posted == null ? null : x.posted - x.hauls; });
     return rows;
@@ -192,7 +192,7 @@
      add = a tipper put on a machine by hand (typo in the message; taken off any other machine), excl = a tipper of the machine left out
      of its row (its trips count in-situ). applySel() turns it into the (dep, tags) the counting engines already take. */
   const MACHINE_LIST = ["KB-06", "KB-09", "KB-10", "KB-11", "KB-12", "KB-16", "KB-18", "KB-30", "KB-32", "KB-33", "KB-34", "KB-35", "KB-36", "KB-37", "KB-38", "KB-39", "KB-41"];
-  const ROWS = [["ts", "Top soil"], ["rh", "OB rehandling"], ["xc", "Xcentric"]];
+  const ROWS = [["rh", "Rehandling"], ["xc", "Non-blasted: Xcentric / Ripper"], ["ts", "Blasted: Top soil"]];
   const normId = (s) => { const m = /(\d{1,3})\s*$/.exec(String(s || "")); return m ? mid(m[1]) : null; };
   function resolveTag(dep, m) {   // the kind of work the message gives a machine (no page choice): message line > area word > standing default
     const g = tagOf((dep.tags || {})[m.id]), d = tagOf(DEFAULT_TAGS[m.id]);

@@ -35,7 +35,8 @@
               <input class="cp-addt" data-cp="addt" data-id="${E(x.id)}" placeholder="+ tipper no." aria-label="Add a tipper to ${E(x.id)}" size="9"></div></div>`; }).join("")}
         </td></tr>`;
     });
-    h += `<tr class="cp-row"><td class="l"><b>In-situ</b> <small>total − the rows above</small></td>${(ctx.vals.is || []).map(cell).join("")}</tr>
+    h += `<tr class="cp-row"><td class="l"><b>${E(M.CAT_NAME.is)}</b> <small>total − the rows above</small></td>${(ctx.vals.is || []).map(cell).join("")}</tr>
+      ${ctx.vals.insitu ? `<tr class="cp-row"><td class="l"><i>In-situ = non-blasted + blasted</i></td>${ctx.vals.insitu.map(cell).join("")}</tr>` : ""}
       <tr class="cp-row tot"><td class="l"><b>Total</b></td>${(ctx.vals.total || []).map(cell).join("")}</tr></table>
       <p class="cp-note">Pick a machine to add it to a row; its tippers come from the deployment message. Untick a tipper to leave it out of the row (its trips count in-situ). Type a tipper number to put it on that machine (it is taken off any other machine — for a typo in the message). Times are optional: outside them the machine counts in-situ. ${sel.auto ? "<b>Rows as the message gives them.</b>" : '<button type="button" data-cp="reset">Back to the message</button>'}${ctx.note ? " " + ctx.note : ""}</p></div>`;
     return h;
