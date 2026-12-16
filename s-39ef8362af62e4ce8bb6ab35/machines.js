@@ -32,31 +32,42 @@
   }
   /* Deployment message → { date, shift, machines: [{ id, area, fleets: ['36', …], stated, cat, dump }], dumps: { name: [ids] }, unread: [lines] } */
   function parseDeployment(text) {
-    const out = { date: null, shift: null, machines: [], dumps: {}, tags: {}, notes: [], unread: [] };
-    const byId = new Map(); let area = "", pendingDump = null;
+    const out = { date: null, shift: null, machines: [], dumps: {}, tags: {}, nil: {}, moves: [], notes: [], unread: [] };
+    const byId = new Map(); let area = "", pendingDump = null, pendingMachine = null;
+    const machine = (id, cat) => { let x = byId.get(id); if (!x) { x = { id, area, fleets: [], stated: null, cat: catWord(area) || cat || null, dump: "" }; byId.set(id, x); out.machines.push(x); } return x; };
+    const fleetsOf = (rest, x) => { const cnt = /\((\d+)\)\s*$/.exec(rest), nums = (cnt ? rest.slice(0, cnt.index) : rest).match(/\d+/g) || [];
+      nums.forEach((n) => { n = String(+n); if (!x.fleets.includes(n)) x.fleets.push(n); }); if (cnt) x.stated = +cnt[1]; };
     for (const raw of String(text || "").split(/\r?\n/)) {
       const line = clean(raw); if (!line) continue;
       let m;
-      if (!out.date && /date/i.test(line) && parseDate(line)) { out.date = parseDate(line); continue; }
+      if (!out.date && parseDate(line) && (/date/i.test(line) || /^[\d./\s-]+$/.test(line))) { out.date = parseDate(line); continue; }
       if (!out.shift && (m = /^shift\s*[-:]?\s*([ABC])\b/i.exec(line))) { out.shift = m[1].toUpperCase(); continue; }
       // a machine line: "Kb06:-36,47,49,64,91,92(6)" / "Kb-30:-54,161,…(6)"
       if ((m = /^K\s*B\s*-?\s*(\d{1,3})\s*[:;]\s*[-–]?\s*(.*)$/i.exec(line))) {
-        const id = mid(m[1]), rest = m[2], cnt = /\((\d+)\)\s*$/.exec(rest), nums = (cnt ? rest.slice(0, cnt.index) : rest).match(/\d+/g) || [];
-        let x = byId.get(id); if (!x) { x = { id, area, fleets: [], stated: null, cat: catWord(area) || catWord(rest), dump: "" }; byId.set(id, x); out.machines.push(x); }
-        nums.forEach((n) => { n = String(+n); if (!x.fleets.includes(n)) x.fleets.push(n); });
-        if (cnt) x.stated = +cnt[1];
-        pendingDump = null; continue;
+        const x = machine(mid(m[1]), catWord(m[2])); fleetsOf(m[2], x);
+        pendingDump = null; pendingMachine = null; continue;
+      }
+      // 15.12.2026: the machine on its own line ("KB-6") and its tippers on the next ("AV-48,49,51,70,94(5)"; "AB-…" typed for "AV-…")
+      if ((m = /^K\s*B\s*-?\s*(\d{1,3})\s*[:;-]?\s*$/i.exec(line)) && !pendingDump) { pendingMachine = machine(mid(m[1])); continue; }
+      if ((m = /^A\s*[A-Z]\s*[-:.]?\s*(\d{1,3}(?:\s*[,&]\s*\d{1,3})*\s*(?:\(\d+\))?)\s*$/i.exec(line)) && pendingMachine) { fleetsOf(m[1], pendingMachine); pendingMachine = null; continue; }
+      // a tipper moved to another machine during the shift: "AV-62 TO KB-12", "AV 62,63 shifted from KB-30 to KB-12 at 10:30"
+      if ((m = /\bTO\s+K\s*B\s*-?\s*(\d{1,3})/i.exec(line)) && /\bA\s*[A-Z]\s*[-:.]?\s*\d/i.test(line)) {
+        const at = /(?:at|from)\s*(\d{1,2})[:.](\d{2})/i.exec(line), part = line.slice(0, line.search(/\b(TO|FROM)\s+K\s*B/i) >= 0 ? line.search(/\b(TO|FROM)\s+K\s*B/i) : m.index);
+        const fleets = (part.replace(/^.*?\bA\s*[A-Z]\s*[-:.]?\s*(?=\d)/i, "").match(/\d{1,3}/g) || []).map((n) => String(+n));
+        if (fleets.length) { out.moves.push({ to: mid(m[1]), fleets, at: at ? `${at[1].padStart(2, "0")}:${at[2]}` : null, line }); out.notes.push(line); pendingMachine = null; continue; }
       }
       // a list of machines under a dumping heading: "Kb-09,11,16,18,36"
-      if ((m = /^K\s*B\s*-?\s*([\d,\s&]+)$/i.exec(line)) && pendingDump) {
+      if ((m = /^K\s*B\s*-?\s*(\d[\d,\s&]*)/i.exec(line)) && pendingDump) {   // 15.12.2026: text run on after the list ("…37,41A shift") is left
         const ids = (m[1].match(/\d+/g) || []).map(mid); (out.dumps[pendingDump] = out.dumps[pendingDump] || []).push(...ids); continue;
       }
-      if (/TOTAL\s+MACHINE|RUNNING|^sup\b|supervisor/i.test(line)) { out.notes.push(line); pendingDump = null; continue; }
+      if (/TOTAL\s+MACHINE|^MACHINES?\s*[-:]?\s*\d+$|RUNNING|^sup\b|supervisor/i.test(line)) { out.notes.push(line); pendingDump = null; continue; }
       // a line naming the kind of work of machines: "KB -12, 41 for RH", "Top soil KB 37", "Xcentric kb 06 upto 09:00"
-      if (/K\s*B/i.test(line) && catWord(line)) {
+      // "Top soil -Nil", "Xcentric -Nil": none this shift (the standing defaults are then not used either)
+      if (catWord(line) && /[-:=]\s*(nil|none|0)\s*$/i.test(line)) { out.nil[catWord(line)] = true; out.notes.push(line); pendingDump = null; continue; }
+      if (/K\s*B|\bP\s*C\b/i.test(line) && catWord(line)) {
         const tm = (re) => { const x = re.exec(line); return x ? `${x[1].padStart(2, "0")}:${x[2]}` : null; };
         const until = tm(/(?:up\s*to|upto|till|until|to)\s*(\d{1,2})[:.](\d{2})/i), from = tm(/(?:from|after)\s*(\d{1,2})[:.](\d{2})/i);
-        const nums = (line.replace(/\d{1,2}[:.]\d{2}(\s*(hrs?|am|pm))?/gi, " ").slice(line.search(/K\s*B/i)).match(/\d{1,3}/g) || []);
+        const nums = (line.replace(/\d{1,2}[:.]\d{2}(\s*(hrs?|am|pm))?/gi, " ").slice(line.search(/K\s*B|\bP\s*C\b/i)).match(/\d{1,3}/g) || []);
         nums.forEach((n) => { out.tags[mid(n)] = Object.assign({ cat: catWord(line) }, until ? { until } : {}, from ? { from } : {}); });
         out.notes.push(line); pendingDump = null; continue;
       }
@@ -66,6 +77,7 @@
       out.unread.push(line);
     }
     for (const [d, ids] of Object.entries(out.dumps)) ids.forEach((id) => { const x = byId.get(id); if (x) x.dump = x.dump ? x.dump + " · " + d : d; });
+    out.moves.forEach((v) => { const x = byId.get(v.to); if (x) v.fleets.forEach((n) => { if (!x.fleets.includes(n)) { x.fleets.push(n); (x.moved = x.moved || []).push(n); } }); });
     return out;
   }
   /* End-of-shift summary → { date, shift, rh, ts, xc, is, total, factor, qty, reasons } (null where not given) */
@@ -95,7 +107,8 @@
     const clock = opt.clock || null, sh = { A: 300, B: 780, C: 1260 }[dep.shift] || 300;
     const rel = (hm) => { const [h, m] = hm.split(":").map(Number); return ((h * 60 + m - 300) % 1440 + 1440) % 1440; };   // minutes from 05:00
     const pickTag = (id, m) => { const p = tagOf(tags[id]), g = tagOf((dep.tags || {})[id]), d = tagOf(DEFAULT_TAGS[id]);
-      return p ? [p, "tag"] : g ? [g, "message"] : m.cat ? [{ cat: m.cat }, "area"] : d ? [d, "default"] : [{ cat: "is" }, "none"]; };
+      const said = Object.keys(dep.tags || {}).length || Object.keys(dep.nil || {}).length;   // 15.12.2026: the message's own lines replace the standing defaults
+      return p ? [p, "tag"] : g ? [g, "message"] : m.cat ? [{ cat: m.cat }, "area"] : d && !said ? [d, "default"] : [{ cat: "is" }, "none"]; };
     const byNum = new Map();   // one tipper per fleet number: "AV 233" in the contractor's data and "AS 233" on the portal are the same tipper
     tippers.forEach((x) => { const n = fnum(x.fleet); if (!n) return; const y = byNum.get(n);
       if (!y) { byNum.set(n, x); return; }
@@ -106,7 +119,7 @@
       const timed = !!(t.until || t.from) && t.cat !== "is", a = t.from ? rel(t.from) : 0, b = t.until ? rel(t.until) : 1440;
       const catAt = (x) => { if (!timed) return t.cat; if (!clock || x == null) return t.cat; const r = ((clock(x) - 300) % 1440 + 1440) % 1440; return r >= a && r < b ? t.cat : "is"; };
       const z = () => Object.fromEntries(CATS.map(([k]) => [k, { hauls: 0, vtsD: 0, vtsU: 0, rep: 0 }]));
-      return { id: m.id, area: m.area, dump: m.dump, stated: m.stated, cat: t.cat, tag: t, tagText: tagText(t), catFrom: from, timed, catAt, by: z(),
+      return { id: m.id, leftOut: m.leftOut || null, added: !!m.added, area: m.area, dump: m.dump, stated: m.stated, cat: t.cat, tag: t, tagText: tagText(t), catFrom: from, timed, catAt, by: z(),
         fleets: m.fleets.slice(), rows: [], hauls: 0, vtsD: 0, vtsU: 0, rep: 0, load: {}, tip: {}, nogps: 0 }; });
     const owners = new Map(); M.forEach((m) => m.fleets.forEach((n) => { if (!owners.has(n)) owners.set(n, []); owners.get(n).push(m); }));
     // where each machine loads: the loading points of the hauls of its own (not shared) tippers
@@ -172,6 +185,42 @@
     const t = g("total"); if (t.posted != null && S.rh != null && S.ts != null && S.xc != null && S.is != null && S.rh + S.ts + S.xc + S.is !== t.posted) out.push(`The summary does not add up: ${S.rh} + ${S.ts} + ${S.xc} + ${S.is} = ${S.rh + S.ts + S.xc + S.is}, total posted ${t.posted}.`);
     return out;
   }
-  const api = { CATS, CAT_NAME, DEFAULT_TAGS, tagOf, tagText, parseDeployment, parseSummary, tally, compare, findings, fnum, catWord, parseDate };
+  /* 16.12.2026 (Aj): category rows. The loading machines of NIT-185 are fixed (17 in the 15.12 message); the page shows a row each for
+     top soil, rehandling and Xcentric, where machines are picked and their tippers (from the deployment message) ticked in or out;
+     in-situ = total − the three. A selection, per shift:
+       sel = { rows: { ts: [{ id, from, until }], rh: [...], xc: [...] }, add: { 'KB-12': ['62'] }, excl: { 'KB-12': ['53'] } }
+     add = a tipper put on a machine by hand (typo in the message; taken off any other machine), excl = a tipper of the machine left out
+     of its row (its trips count in-situ). applySel() turns it into the (dep, tags) the counting engines already take. */
+  const MACHINE_LIST = ["KB-06", "KB-09", "KB-10", "KB-11", "KB-12", "KB-16", "KB-18", "KB-30", "KB-32", "KB-33", "KB-34", "KB-35", "KB-36", "KB-37", "KB-38", "KB-39", "KB-41"];
+  const ROWS = [["ts", "Top soil"], ["rh", "OB rehandling"], ["xc", "Xcentric"]];
+  const normId = (s) => { const m = /(\d{1,3})\s*$/.exec(String(s || "")); return m ? mid(m[1]) : null; };
+  function resolveTag(dep, m) {   // the kind of work the message gives a machine (no page choice): message line > area word > standing default
+    const g = tagOf((dep.tags || {})[m.id]), d = tagOf(DEFAULT_TAGS[m.id]);
+    const said = Object.keys(dep.tags || {}).length || Object.keys(dep.nil || {}).length;
+    return g || (m.cat ? { cat: m.cat } : d && !said ? d : { cat: "is" });
+  }
+  function defaultSel(dep) {
+    const rows = { ts: [], rh: [], xc: [] };
+    (dep.machines || []).forEach((m) => { const t = resolveTag(dep, m); if (rows[t.cat]) rows[t.cat].push(Object.assign({ id: m.id }, t.from ? { from: t.from } : {}, t.until ? { until: t.until } : {})); });
+    return { rows, add: {}, excl: {}, auto: true };
+  }
+  function applySel(dep, sel) {
+    sel = sel || defaultSel(dep);
+    const machines = (dep.machines || []).map((m) => Object.assign({}, m, { fleets: m.fleets.slice() }));
+    const byId = new Map(machines.map((m) => [m.id, m]));
+    const ensure = (id) => { let m = byId.get(id); if (!m) { m = { id, area: "(added on the page)", fleets: [], stated: null, cat: null, dump: "", added: true }; byId.set(id, m); machines.push(m); } return m; };
+    Object.values(sel.rows || {}).forEach((L) => (L || []).forEach((x) => ensure(x.id)));
+    Object.entries(sel.add || {}).forEach(([id, nums]) => { const m = ensure(id);
+      (nums || []).forEach((n) => { n = String(+n); machines.forEach((o) => { if (o !== m) o.fleets = o.fleets.filter((f) => f !== n); }); if (!m.fleets.includes(n)) m.fleets.push(n); }); });
+    const tags = {}; machines.forEach((m) => { tags[m.id] = "is"; });
+    Object.entries(sel.excl || {}).forEach(([id, nums]) => { const m = byId.get(id); if (!m || !(nums || []).length) return;
+      const out = (nums || []).map((n) => String(+n)).filter((n) => m.fleets.includes(n)); if (!out.length) return;
+      m.fleets = m.fleets.filter((f) => !out.includes(f));
+      const x = { id: `${id} (left out)`, area: m.area, fleets: out, stated: null, cat: null, dump: m.dump, leftOut: id }; machines.push(x); tags[x.id] = "is"; });
+    Object.entries(sel.rows || {}).forEach(([k, L]) => (L || []).forEach((x) => { tags[x.id] = Object.assign({ cat: k }, x.from ? { from: x.from } : {}, x.until ? { until: x.until } : {}); }));
+    return { dep: Object.assign({}, dep, { machines, tags: {}, nil: {} }), tags };
+  }
+  const api = { CATS, CAT_NAME, DEFAULT_TAGS, tagOf, tagText, parseDeployment, parseSummary, tally, compare, findings, fnum, catWord, parseDate,
+    MACHINE_LIST, ROWS, normId, resolveTag, defaultSel, applySel };
   if (typeof module === "object" && module.exports) module.exports = api; else root.SOPMachines = api;
 })(typeof window !== "undefined" ? window : this);

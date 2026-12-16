@@ -135,28 +135,30 @@
   }
 
   // ---- 1. machines
-  const CATSEL = (id, v) => `<select class="cat" data-cat="${esc(id)}" aria-label="Kind of work of ${esc(id)}">${MC.CATS.map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
   const top2 = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${esc(k)} ${v}`).join(" · ");
+  if (window.SOPCatPanel && !document.getElementById("cp-css")) { const c = document.createElement("style"); c.id = "cp-css"; c.textContent = window.SOPCatPanel.CSS; document.head.appendChild(c); }
   function machinesView(d, s, st) {
-    const dep = MC.parseDeployment(st.dep), S = st.sum.trim() ? MC.parseSummary(st.sum) : null, tags = LS.get(`tags-${d.day}-${s}`, {});
+    const dep = MC.parseDeployment(st.dep), S = st.sum.trim() ? MC.parseSummary(st.sum) : null, sel = LS.get(`sel-${d.day}-${s}`, null), A = MC.applySel(dep, sel), tags = A.tags;   // 16.12.2026: category rows
     let warn = [];
     if (dep.machines.length && (dep.date && dep.date !== d.day || dep.shift && dep.shift !== s)) warn.push(`The deployment message is for ${dep.date ? dmy(dep.date) : "?"} shift ${dep.shift || "?"}; the page shows ${dmy(d.day)} shift ${s}.`);
     if (S && (S.date && S.date !== d.day || S.shift && S.shift !== s)) warn.push(`The summary is for ${S.date ? dmy(S.date) : "?"} shift ${S.shift || "?"}; the page shows ${dmy(d.day)} shift ${s}.`);
-    const T = dep.machines.length ? MC.tally(dep, tags, shiftOf(d, s), { clock: t => ((300 + t / 60) % 1440 + 1440) % 1440 }) : null, rows = T ? MC.compare(T, S) : null, F = T ? MC.findings(rows, S) : [];
+    const T = dep.machines.length ? MC.tally(A.dep, tags, shiftOf(d, s), { clock: t => ((300 + t / 60) % 1440 + 1440) % 1440 }) : null, rows = T ? MC.compare(T, S) : null, F = T ? MC.findings(rows, S) : [];
     const listed = dep.machines.reduce((t, m) => t + m.fleets.length, 0);
     let h = `<div class="grid2"><div class="card"><label for="sc-dep"><b>Deployment message</b> <span class="muted">(machine → tippers, as posted at the start of the shift)</span></label><textarea class="msg" id="sc-dep" spellcheck="false" placeholder="*Date-12/12/2026*&#10;*Shift-A*&#10;*Kusumpal Top*&#10;Kb06:-36,47,49,64,91,92(6)&#10;…">${esc(st.dep)}</textarea></div>
       <div class="card"><label for="sc-sum"><b>End-of-shift summary</b> <span class="muted">(OB rehandling, top soil, Xcentric, in-situ, total)</span></label><textarea class="msg" id="sc-sum" spellcheck="false" placeholder="NIT-185&#10;11/12/2026&#10;SHIFT-C&#10;OB REHANDLING-345&#10;Top soil -0&#10;Xcentric- 93&#10;In-Situ-1292&#10;TOTAL TRIPS-1730">${esc(st.sum)}</textarea></div></div>
       <div class="row"><button class="primary" id="sc-run">Check this shift</button>${(dep.date && dep.shift) || (S && S.date && S.shift) ? `<button id="sc-go">Go to the message's date and shift</button>` : ""}<button id="sc-clear">Clear both</button>${T ? '<button id="sc-xl">Download (Excel)</button>' : ""}</div>`;
     if (warn.length) h += `<div class="banner" role="alert">${warn.map(esc).join("<br>")}</div>`;
     if (!T) return h + `<p class="note">Paste the contractor's deployment message for this shift (and the summary when it comes), then press <b>Check this shift</b>. The kind of work of each machine comes from the message (lines such as "KB-12, 41 for RH", "Top soil KB 37", "Xcentric KB 06 upto 09:00"); a choice made in the table for this shift wins; otherwise the defaults (KB-12, KB-41 RH · KB-37 top soil · KB-06 Xcentric to 09:00); any other machine is in-situ.</p>`;
+    const TP = window.SOPCatPanel, nm = new Map(shiftOf(d, s).map((x) => [MC.fnum(x.fleet), x.fleet])), V = (r) => [r.posted, r.hauls, r.diff == null ? null : (r.diff > 0 ? "+" : "") + r.diff, r.vtsD, r.vts, r.rep];
+    const rk = Object.fromEntries(rows.map((r) => [r.k, V(r)]));
+    const tipTxt = (id, n) => { const r = T.machines.filter((x) => x.id === id || x.leftOut === id).flatMap((x) => x.rows).find((y) => MC.fnum(y.fleet) === n); return r ? `${r.hauls} GPS · ${r.vtsD} VTS · ${r.rep == null ? "—" : r.rep} rep` : ""; };
     h += `<section class="card"><h2>Trips by category · ${dmy(d.day)} shift ${esc(s)}</h2>
-      <div class="scroll"><table><tr><th class="l">Category</th><th>Posted by the contractor</th><th>GPS hauls (our count)</th><th>Posted − GPS</th><th>VTS trips (designated)</th><th>VTS trips (all)</th><th>Contractor's tipper data</th><th class="l">Machines</th></tr>
-      ${rows.map(r => `<tr${r.k === "total" ? ' class="tot"' : ""}><td class="l">${esc(r.name)}</td><td>${fmt(r.posted)}</td><td>${fmt(r.hauls)}</td><td class="${r.diff > 0 ? "pos" : r.diff < 0 ? "neg" : ""}">${r.diff == null ? "—" : (r.diff > 0 ? "+" : "") + r.diff}</td><td>${fmt(r.vtsD)}</td><td>${fmt(r.vts)}</td><td>${fmt(r.rep)}</td><td class="l small">${r.k === "is" ? "every machine not tagged otherwise, and tippers not in the message" : r.k === "total" ? "all tippers of the contractor" : esc((T.cats[r.k].machines || []).join(", ") || "none tagged")}</td></tr>`).join("")}</table></div>
+      <div class="scroll" id="sc-cp">${TP.html({ M: MC, dep, sel, cols: ["Posted by the contractor", "GPS hauls (our count)", "Posted − GPS", "VTS trips (designated)", "VTS trips (all)", "Contractor's tipper data"], vals: rk, tip: tipTxt, fleetName: (n) => nm.get(n) || "AV " + n })}</div>
       ${F.length ? `<ul class="find">${F.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : S ? "" : '<p class="note">Paste the end-of-shift summary to compare.</p>'}
-      <p class="note">GPS hauls are counted from the tracks (same as the reconciliation); a tipper on two machines is split haul by haul to the machine whose other tippers were loading nearest at that time. In-situ is everything that is not rehandling, top soil or Xcentric — the way the contractor's summary works it out. The contractor's tipper data is their own tipper-wise sheet for the shift.</p></section>`;
+      <p class="note">GPS hauls are counted from the tracks (same as the reconciliation); a tipper listed on two machines is split haul by haul to the machine whose other tippers were loading nearest at that time. In-situ is everything that is not rehandling, top soil or Xcentric — the way the contractor's summary works it out (tippers not in the message included). The contractor's tipper data is their own tipper-wise sheet for the shift. The rows are kept on this device for the shift.</p></section>`;
     h += `<section class="card"><h2>Machines (${T.machines.length}) · ${listed} tippers listed</h2>
       <div class="scroll"><table><tr><th class="l">Machine</th><th class="l">Area</th><th class="l">Dumping (message)</th><th class="l">Kind of work</th><th>Tippers</th><th>GPS hauls</th><th>VTS designated</th><th>VTS undesignated</th><th>Contractor's tipper data</th><th class="l">Loads at (GPS)</th><th class="l">Tips at (GPS)</th></tr>
-      ${T.machines.map(m => `<tr><td class="l"><b>${esc(m.id)}</b></td><td class="l">${esc(m.area)}</td><td class="l">${esc(m.dump)}</td><td class="l">${CATSEL(m.id, m.cat)}${m.timed ? `<br><small>${esc(m.tagText)}</small>` : ""}${m.catFrom === "message" ? ' <span class="pill edit">from the message</span>' : m.catFrom === "default" ? ' <span class="pill">default</span>' : ""}</td><td>${m.fleets.length}${m.stated != null && m.stated !== m.fleets.length ? ` <span class="pill bad">says ${m.stated}</span>` : ""}</td><td>${m.hauls}</td><td>${m.vtsD}</td><td>${m.vtsU}</td><td>${m.rep}</td><td class="l small">${top2(m.load)}</td><td class="l small">${top2(m.tip)}</td></tr>
+      ${T.machines.map(m => `<tr><td class="l"><b>${esc(m.id)}</b></td><td class="l">${esc(m.area)}</td><td class="l">${esc(m.dump)}</td><td class="l">${esc(m.timed ? m.tagText : MC.CAT_NAME[m.cat])}</td><td>${m.fleets.length}${m.stated != null && m.stated !== m.fleets.length ? ` <span class="pill bad">says ${m.stated}</span>` : ""}</td><td>${m.hauls}</td><td>${m.vtsD}</td><td>${m.vtsU}</td><td>${m.rep}</td><td class="l small">${top2(m.load)}</td><td class="l small">${top2(m.tip)}</td></tr>
         <tr><td colspan="11" class="l"><details class="mrow"><summary>${esc(m.id)} tipper by tipper</summary><table><tr><th class="l">Tipper</th><th>GPS hauls</th><th>VTS designated</th><th>VTS undesignated</th><th>Contractor's tipper data</th><th class="l">Note</th></tr>
           ${m.rows.map(r => `<tr><td class="l"><a href="#" data-open="${esc(r.fleet)}">${esc(r.fleet)}</a></td><td>${r.hauls}</td><td>${r.vtsD}</td><td>${r.vtsU}</td><td>${fmt(r.rep)}</td><td class="l small">${[r.share, r.away ? `loads ${r.away} m from where ${esc(m.id)}'s other tippers load — on another machine?` : "", r.note].filter(Boolean).map(esc).join(" · ")}</td></tr>`).join("")}</table></details></td></tr>`).join("")}</table></div></section>`;
     const un = T.unlisted.sort((a, b) => b.hauls - a.hauls);
@@ -165,7 +167,7 @@
       ${T.missing.length ? `<p><b>Listed, but no record of them this shift:</b> ${T.missing.map(esc).join(", ")}</p>` : ""}
       ${un.length ? `<p><b>Worked but not in the message (${un.length}):</b> counted in in-situ.</p><div class="scroll"><table><tr><th class="l">Tipper</th><th>GPS hauls</th><th>VTS designated</th><th>VTS undesignated</th><th>Contractor's tipper data</th></tr>${un.map(r => `<tr><td class="l"><a href="#" data-open="${esc(r.fleet)}">${esc(r.fleet)}</a>${r.nogps ? ' <span class="pill">no GPS</span>' : ""}</td><td>${r.hauls}</td><td>${r.vtsD}</td><td>${r.vtsU}</td><td>${fmt(r.rep)}</td></tr>`).join("")}</table></div>` : "<p>Every tipper that worked is in the message.</p>"}
       ${dep.unread.length ? `<p class="note">Lines of the message not read: ${dep.unread.map(esc).join(" · ")}</p>` : ""}</section>`;
-    st.last = { T, rows, S, dep, F };
+    st.last = { T, rows, S, dep, F, sel };
     return h;
   }
 
@@ -224,7 +226,8 @@
         if (!has(dd)) { toast(`${dmy(dd)} is not on the site yet (days ${dmy(C.days[0].day)}–${dmy(C.days[C.days.length - 1].day)}).`); return; }
         const keep = { dep: st.dep, sum: st.sum }; st.day = dd; st.shift = ss; st.dep = keep.dep; st.sum = keep.sum; saveMsg(); render(); });
       const cl = document.getElementById("sc-clear"); if (cl) cl.addEventListener("click", () => { st.dep = ""; st.sum = ""; saveMsg(); render(); });
-      app.querySelectorAll("[data-cat]").forEach(x => x.addEventListener("change", () => { const k = `tags-${st.day}-${st.shift}`, t = LS.get(k, {}); t[x.dataset.cat] = x.value; LS.set(k, t); toast(`${x.dataset.cat}: ${MC.CAT_NAME[x.value]} for this shift (the message's own tag is replaced)`); render(); }));
+      const cp = document.getElementById("sc-cp"); if (cp && st.last && st.tab === "mach") { const k = `sel-${st.day}-${st.shift}`;
+        window.SOPCatPanel.bind(cp, () => LS.get(k, null), (v) => { LS.set(k, v); render(); }, MC, st.last.dep, (q) => prompt(q)); }
       const xl = document.getElementById("sc-xl"); if (xl) xl.addEventListener("click", () => download(d, s, st).catch(e => toast("The download did not go through" + (e && e.message ? `: ${e.message}` : "") + ".")));
     };
     render();
