@@ -49,7 +49,7 @@
       }
       // 15.12.2026: the machine on its own line ("KB-6") and its tippers on the next ("AV-48,49,51,70,94(5)"; "AB-…" typed for "AV-…")
       if ((m = /^K\s*B\s*-?\s*(\d{1,3})\s*[:;-]?\s*$/i.exec(line)) && !pendingDump) { pendingMachine = machine(mid(m[1])); continue; }
-      if ((m = /^A\s*[A-Z]\s*[-:.]?\s*(\d{1,3}(?:\s*[,&]\s*\d{1,3})*\s*(?:\(\d+\))?)\s*$/i.exec(line)) && pendingMachine) { fleetsOf(m[1], pendingMachine); pendingMachine = null; continue; }
+      if ((m = /^A\s*[A-Z]\s*[-:.]?[\s,]*(\d{1,3}(?:\s*[,&]\s*\d{1,3})*\s*(?:\(\d+\))?)\s*$/i.exec(line)) && pendingMachine) { fleetsOf(m[1], pendingMachine); pendingMachine = null; continue; }
       // a tipper moved to another machine during the shift: "AV-62 TO KB-12", "AV 62,63 shifted from KB-30 to KB-12 at 10:30"
       if ((m = /\bTO\s+K\s*B\s*-?\s*(\d{1,3})/i.exec(line)) && /\bA\s*[A-Z]\s*[-:.]?\s*\d/i.test(line)) {
         const at = /(?:at|from)\s*(\d{1,2})[:.](\d{2})/i.exec(line), part = line.slice(0, line.search(/\b(TO|FROM)\s+K\s*B/i) >= 0 ? line.search(/\b(TO|FROM)\s+K\s*B/i) : m.index);
