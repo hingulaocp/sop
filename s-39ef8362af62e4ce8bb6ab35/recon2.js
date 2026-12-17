@@ -51,6 +51,7 @@
     if (n.und_piece) ex.push(`${n.und_piece} undesignated trips that are part of a designated trip's haul`);
     if (n.und_nothaul) ex.push(`${n.und_nothaul} undesignated short moves (not hauls)`);
     if (n.dump_move) ex.push(`${n.dump_move} GPS moves inside the dump right after a tip (no time to load, 14.12.2026)`);
+    if (n.overlap) ex.push(`${n.overlap} GPS hauls lying on a counted VTS trip of the same tipper (same load, not counted twice; 17.12.2026)`);
     if (ex.length) s += " Not added: " + ex.join("; ") + ".";
     if (n.fixed) s += ` Lead corrected: ${n.fixed} trips are in the final in the slab of the full lead — the portal closed them at the first exit from a dump outline the tipper only drove through, or booked one GPS haul as two trips (register: Lead correction).`;
     else if (n.cut) s += ` ${n.cut} designated trips have their lead cut short (portal slab below the slab of the full haul).`;
