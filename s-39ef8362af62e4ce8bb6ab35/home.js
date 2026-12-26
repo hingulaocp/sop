@@ -84,7 +84,7 @@
       <section class="card" id="dl-${M.key}"><div class="sechead"><h2>Downloads · ${esc(M.label)}</h2><span class="muted">Excel, built in this browser from the locked data</span></div>
         <p class="note">No-GPS trips not included (for now). Uses the 4-5 km cut-off option of the downloads below.</p>
         <div class="dlgrid"><button class="dl" data-dl="dec"><b>Trip Reconciliation ${esc(dm(B.from))}–${esc(dm(B.to))}</b><small>Uniform format: period summary, day-wise, each day</small></button>${(DATA.decFiles || []).map((f, i) => `<button class="dl" data-dl="decf:${i}"><b>${esc(f.t)}</b><small>${esc(f.d)}</small></button>`).join("")}${(DATA.decBig || []).map((f, i) => `<button class="dl" data-dl="decb:${i}"><b>${esc(f.t)}</b><small>${esc(f.d)}</small></button>`).join("")}</div>
-        ${(DATA.decFiles || []).length ? `<p class="note">Prepared files (17.12.2026, 01–15.12): no-GPS trips not included, 4-5 km cut off, leads corrected for trips closed at the first exit from a dump outline and for split GPS hauls, GPS hauls lying on a counted VTS trip not counted twice (580 removed, 17.12), signatures without HOD (Survey).</p>` : ""}</section>
+        ${(DATA.decFiles || []).length ? `<p class="note">Prepared files (26.12.2026, 01–24.12): no-GPS trips not included, 4-5 km cut off, leads corrected for trips closed at the first exit from a dump outline and for split GPS hauls, GPS hauls lying on a counted VTS trip not counted twice (580 removed, 17.12), 42 GPS moves that were not loads removed on 16–18.12 (review of 19.12), signatures without HOD (Survey).</p>` : ""}</section>
     </section>`;
   }
   function monthSection(M, B) {
