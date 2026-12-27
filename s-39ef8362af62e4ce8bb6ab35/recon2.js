@@ -146,7 +146,8 @@
     ws.mergeCells(1, cS, 1, cS + nS - 1); [1, 2, 3, 4, 6, cR].forEach(c => ws.mergeCells(1, c, 2, c));
     for (let r = 1; r <= 2; r++) for (let c = 1; c <= cR; c++) { const x = ws.getCell(r, c); x.border = BOX; x.font = { bold: true }; x.fill = HF; x.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; }
     const L = c => ws.getColumn(c).letter;
-    const LABS = ["Designated", "Undesignated", "Total VTS Trips [C=A + B]\n(Designated + Undesignated)", "Transporter Reported Trips", "% Deviation [E=(D - C)/C*100] (Transporter Reported vs Total VTS Trips)", "Final Accepted Trips \n(after Reconciliation)"];
+    const ERPR = !!(R2 && R2.reported && /^ERP/.test(R2.reported));   // December from 27.12.2026: Reported = ERP (Aj), contractor kept tipper-wise
+    const LABS = ["Designated", "Undesignated", "Total VTS Trips [C=A + B]\n(Designated + Undesignated)", ERPR ? "Reported Trips (ERP)" : "Transporter Reported Trips", ERPR ? "% Deviation [E=(D - C)/C*100] (ERP Reported vs Total VTS Trips)" : "% Deviation [E=(D - C)/C*100] (Transporter Reported vs Total VTS Trips)", "Final Accepted Trips \n(after Reconciliation)"];
     const put = (dateTxt, b) => {
       const r0 = ws.rowCount + 1; const vals = [b.des, b.und, null, b.rep, null, b.fin];
       LABS.forEach((lab, k) => { const r = r0 + k, row = ws.getRow(r); row.getCell(5).value = "ABCDEF"[k]; row.getCell(6).value = lab;
